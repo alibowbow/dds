@@ -8,9 +8,9 @@
   <meta name="theme-color" content="#4f46e5">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/theme.css?v=7">
-  <link rel="stylesheet" href="assets/preortho.css?v=3">
+  <link rel="stylesheet" href="assets/preortho.css?v=4">
   <script src="assets/theme.js?v=5" defer></script>
-  <script src="assets/preortho.js?v=3" type="module"></script>
+  <script src="assets/preortho.js?v=4" type="module"></script>
 </head>
 <body>
 <header class="hero">
@@ -82,6 +82,10 @@
           <div id="layers" class="layers" role="group" aria-label="모형 표시">
             <button type="button" id="vectors" aria-pressed="true">힘 표시</button>
             <button type="button" id="roots" aria-pressed="false">치근</button>
+            <label id="density" hidden title="장치 진하기">
+              <span>장치 <span>진하기</span></span>
+              <input id="tint" type="range" min="10" max="95" step="5" value="50" aria-label="장치 진하기">
+            </label>
           </div>
           <div class="zoom" role="group" aria-label="모형 확대">
             <button type="button" id="smaller" aria-label="축소" disabled>−</button>
@@ -176,7 +180,7 @@
           <li><a href="https://www.aapd.org/media/Policies_Guidelines/BP_DevelopDentition.pdf" target="_blank" rel="noopener noreferrer">미국소아치과학회 발육기 교합 지침</a>을 참고해 치성·골격성 원인과 평소 혀 위치를 구분했습니다.</li>
           <li><a href="https://doi.org/10.5933/JKAPD.2025.52.4.496" target="_blank" rel="noopener noreferrer">Seo 등, 대한소아치과학회지 2025</a>에서 기능성 반대교합 30명의 전치 경사 변화를 보고했습니다. 단기 단일군 관찰로 골격성 III급의 장기 효과를 판단하기는 어렵습니다.</li>
         </ul>
-        <p>혼합치열기 예시로 치관·치근과 연조직, 장치를 단순화했습니다. 치근은 치관의 기울기를 따라 움직입니다. 유치 치근 흡수, 환자별 장치 적합도, 정밀 교합 접촉, 조직의 응력은 계산하지 않습니다. 제시한 변화 폭은 연구에서 측정한 수치와 무관합니다.</p>
+        <p>혼합치열기 예시로 치관·치근과 구개 점막, 장치를 단순화했습니다. 단면의 법랑질과 상아질 경계는 설명을 위한 근사 형상입니다. 치근은 치관의 기울기를 따라 움직입니다. 유치 치근 흡수, 환자별 장치 적합도, 정밀 교합 접촉, 조직의 응력은 계산하지 않습니다. 제시한 변화 폭은 연구에서 측정한 수치와 무관합니다.</p>
       </div>
     </details>
   </div>

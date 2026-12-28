@@ -1,6 +1,6 @@
-import {profile,bead,rimHalf} from './preortho-appliance.js?v=3';
-import {deepPose,deepLandmarks,mandibular,rimMid} from './preortho-deep.js?v=3';
-import {pose} from './preortho-model.js?v=3';
+import {profile,bead,rimHalf} from './preortho-appliance.js?v=4';
+import {deepPose,deepLandmarks,mandibular,rimMid} from './preortho-deep.js?v=4';
+import {pose} from './preortho-model.js?v=4';
 
 // Animated cutaway for the same pose as the cheek-side 3D view. Anterior is left.
 const enamel='M-3 0 Q-12-16-13-33 Q-14-43-10-53 Q-8-64-3-106 Q0-116 3-107 L13-55 C17-48 15-39 11-35 Q4-28 4-5 Q4 2-3 0Z';

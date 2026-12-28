@@ -1,4 +1,4 @@
-import {patch} from './preortho-mesh.js?v=2';
+import {patch} from './preortho-mesh.js?v=4';
 
 // Coordinates are a teaching reconstruction from the M-size plan and frontal
 // plates (Team PreOrtho, pp. 3–6), not a mould, scan or fitting prescription.

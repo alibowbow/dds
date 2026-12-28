@@ -1,9 +1,9 @@
-import {deepPaths} from './preortho-deep.js?v=3';
-import {pose,buildScene} from './preortho-model.js?v=3';
-import {family,applianceParts} from './preortho-appliance.js?v=3';
-import {camera,renderer,detailCamera} from './preortho-render.js?v=3';
-import {annotate,labelParts} from './preortho-forces.js?v=3';
-import {section,deviceSection} from './preortho-section.js?v=3';
+import {deepPaths} from './preortho-deep.js?v=4';
+import {pose,buildScene} from './preortho-model.js?v=4';
+import {family,applianceParts} from './preortho-appliance.js?v=4';
+import {camera,renderer,detailCamera} from './preortho-render.js?v=4';
+import {annotate,labelParts} from './preortho-forces.js?v=4';
+import {section,deviceSection} from './preortho-section.js?v=4';
 
 const examples = {
   overjet: {
@@ -186,7 +186,7 @@ const types=buttons('type'), cases=buttons('case'), angles=buttons('view'), step
 const wide=$('wide-view'), expand=$('expand'), demo=document.querySelector('.demo');
 const models=$('models'), teeth=$('teeth'), initial=$('initial').querySelector('canvas');
 const draw=renderer(teeth), drawBefore=renderer(initial);
-const views={lower:[1.35,.13],whole:[.55,.83],top:[0,Math.PI/2],rear:[Math.PI,.54],molar:[0,0],front:[0,.025], angle:[1.18,.075], side:[Math.PI/2,0], arch:[0,-1.46], cut:[Math.PI/2,0]};
+const views={lower:[1.35,.13],whole:[.55,.83],top:[0,Math.PI/2],rear:[Math.PI,.54],molar:[0,0],front:[0,.025], angle:[.88,.042], side:[Math.PI/2,0], arch:[0,-1.46], cut:[Math.PI/2,0]};
 const icons={
   play:'M7 4l13 8-13 8Z', pause:'M6 5h4v14H6ZM14 5h4v14h-4Z',
   replay:'M4 10a8 8 0 1 1 1.5 7 M4 4v6h6'
@@ -205,6 +205,7 @@ let step=0, comparing=false, playing=false, yaw=0, pitch=0, archOnly=false, orbi
 let activeStage, animation, lastTime, frame, previousIcon;
 let currentParts,beforeParts,sceneKey;
 let cut=false, roots=false, vectors=true, magnify=1, panX=0, panY=0;
+let tint=.5, draggingRange=false;
 
 function select(group, value, key) {
   for (const b of group) b.setAttribute('aria-pressed',String(b.dataset[key]===String(value)));
@@ -268,12 +269,14 @@ function updateText() {
 
 function render() {
   frame=0;
-  const fast=playing||orbit;
+  const fast=(playing&&performance.now()>=holdUntil)||orbit||draggingRange;
   const rect=teeth.getBoundingClientRect();
   if(!rect.width||!rect.height)return;
-  const limit=wide.open?1800:1250;
-  const density=fast?Math.min(1.25,660/rect.width,520/rect.height):
-    Math.min(2.4,limit/rect.width,1350/rect.height);
+  const hardware=teeth.dataset.engine==='webgl2';
+  const limit=wide.open?2020:1376;
+  const density=fast?(hardware?Math.min(1.62,1000/rect.width,820/rect.height):
+    Math.min(1.23,646/rect.width,486/rect.height)):
+    Math.min(2.6,limit/rect.width,1470/rect.height);
   const w=Math.round(rect.width*density),h=Math.round(rect.height*density);
   const value=solo?2:comparing?endStep():step;
   const key=[id,value,revised,solo,comparing,selectedView,roots,mechanism].join('/');
@@ -283,6 +286,8 @@ function render() {
       const focus={front:'shield',rear:'guide',top:'rim',cut:id==='cross'?'bead':'rim',molar:'rim'}[selectedView];
       currentParts=applianceParts(p,{cut,posterior,solo,focus});
     }else currentParts=buildScene(p,archOnly,cut,roots,posterior,lowerOnly);
+    const worn=!solo&&!lowerOnly&&!comparing&&p.appliance>.001;
+    $('density').hidden=!worn;
     if(comparing)beforeParts=buildScene(pose(id,0,revised,mechanism),archOnly,cut,roots,posterior,lowerOnly);
     $('section').innerHTML=solo||!deepMode()&&posterior&&p.appliance>.12?
       deviceSection(p,posterior||selectedView==='rear',!solo):section(p,comparing);
@@ -298,7 +303,15 @@ function render() {
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
     fn(parts,view);
   }
-  paint(teeth,draw,currentParts);
+  // Keep the current section and the original per-surface optical densities
+  // when dragging the tint slider. No new geometry or contact calculation.
+  const visible=$('density').hidden||tint===.5?currentParts:currentParts.map(part=>{
+    if(!part.part)return part;
+    const a=part.alpha/p.appliance;
+    const alpha=p.appliance*(tint<.5?a*tint*2:a+(1-a)*1.8*(tint-.5));
+    return {...part,alpha};
+  });
+  paint(teeth,draw,visible);
   if(solo&&labels&&!free&&magnify===1&&teeth.getContext('2d').roundRect){
     labelParts(teeth,view,p,selectedView,density);
   }
@@ -556,6 +569,21 @@ wide.addEventListener('close',()=>resizePanel(false));
 $('size').addEventListener('click',()=>zoom(1));
 $('larger').addEventListener('click',()=>zoom(magnify+.25));
 $('smaller').addEventListener('click',()=>zoom(magnify-.25));
+// Drag a range at preview resolution, then return to the full-size image.
+for(const range of [$('tint'),$('progress')]){
+  range.addEventListener('pointerdown',e=>{
+    if(e.isPrimary&&e.button===0){
+      draggingRange=true;
+      range.setPointerCapture(e.pointerId);
+    }
+  });
+  range.addEventListener('lostpointercapture',()=>{draggingRange=false;redraw()});
+}
+$('tint').addEventListener('input',e=>{
+  pause();
+  tint=Number(e.target.value)/100;
+  redraw();
+});
 $('roots').addEventListener('click',()=>{roots=!roots;updateLayers()});
 $('vectors').addEventListener('click',()=>{vectors=!vectors;updateLayers()});
 $('compare').addEventListener('click',()=>{pause();compare(!comparing)});

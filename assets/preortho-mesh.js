@@ -22,18 +22,71 @@ export function patch(rows, cols, ring, sample) {
     const x=v*h-w*m, y=w*l-u*h, z=u*m-v*l, inv=1/(sqrt(x*x+y*y+z*z)||1);
     points[n+3]=x*inv; points[n+4]=y*inv; points[n+5]=z*inv;
   }
-  return {points,faces};
+  // Collapsed tip rings use the adjacent meridian at the last nonzero
+  // radius. Keep the central cusp from turning into a black pixel.
+  for(let i=0;i<stride;i++){
+    const a=(rows*stride+i)*7;
+    if(points[a+3]===0&&points[a+4]===0&&points[a+5]===0){
+      const b=a-stride*7;
+      points[a+3]=points[b+3];points[a+4]=points[b+4];points[a+5]=points[b+5];
+    }
+  }
+  return {points,faces,rows,cols,ring};
+}
+
+// Lower tessellation for software rendering while dragging. The full mesh
+// returns on release, and every frame keeps the same silhouette endpoints.
+const quick=new WeakMap();
+export function previewFaces(mesh){
+  const {rows,cols,ring,faces}=mesh;
+  if(!rows||cols%2||rows<22||cols<24)return faces;
+  let f=quick.get(faces);
+  if(f)return f;
+  const stride=ring?cols:cols+1;
+  const cap=faces.length-6*rows*cols;
+  f=new Uint16Array(Math.ceil(rows/2)*cols*3+cap);
+  let j=0;
+  for(let v=0;v<rows;v+=2)for(let u=0;u<cols;u+=2){
+    const next=(u+2)%stride,top=Math.min(rows,v+2)*stride;
+    const a=v*stride+u,b=v*stride+next,c=top+u,d=top+next;
+    f[j++]=a;f[j++]=b;f[j++]=c;f[j++]=b;f[j++]=d;f[j++]=c;
+  }
+  if(cap)f.set(faces.subarray(6*rows*cols),j);
+  quick.set(faces,f);
+  return f;
 }
 
 
 // Clip the actual moving crowns, tissue and roots in world coordinates.
 // Each side of the gingival arch has its own section loop.
+const extents=new WeakMap();
+function localBounds(mesh){
+  if(extents.has(mesh))return extents.get(mesh);
+  const q=mesh.points,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<q.length;i+=7)for(let k=0;k<3;k++){
+    lo[k]=Math.min(lo[k],q[i+k]);hi[k]=Math.max(hi[k],q[i+k]);
+  }
+  const box={lo,hi};
+  extents.set(mesh,box);
+  return box;
+}
 export function buccolingual(parts,plane) {
   const result=[];
   const {sin,cos,min,max}=Math;
   for(const part of parts){
     const {mesh:{points:q,faces:f},x=0,y=0,z=0,yaw=0,pitch=0,mirror=1,flip=1,material}=part;
     const a=cos(yaw),b=sin(yaw),c=cos(pitch),d=sin(pitch);
+    if(material==='enamel'||material==='root'){
+      const {lo,hi}=localBounds(part.mesh);
+      const normal=[-b*mirror,a*d*flip,a*c];
+      let start=z,stop=z;
+      for(let j=0;j<3;j++){
+        start+=min(lo[j]*normal[j],hi[j]*normal[j]);
+        stop+=max(lo[j]*normal[j],hi[j]*normal[j]);
+      }
+      if(start>plane)continue;
+      if(stop<=plane){result.push(part);continue}
+    }
     let near=-Infinity,far=Infinity;
     const v=new Float32Array(q.length);
     for(let i=0;i<q.length;i+=7) {
@@ -47,7 +100,9 @@ export function buccolingual(parts,plane) {
     }
     if(far>plane)continue;
     if(near<=plane){result.push(part);continue}
-    const pts=Array.from(v),idx=[],outline=[[],[]];
+    // A slice adds relatively few vertices. Keep the transformed surface
+    // in a typed array and collect only the new intersections and cap.
+    const original=v.length/7,pts=[],idx=[],outline=[[],[]];
     for(let k=0;k<f.length;k+=3) {
       const A=f[k],B=f[k+1],C=f[k+2];
       const count=Number(v[A*7+2]<=plane)+Number(v[B*7+2]<=plane)+Number(v[C*7+2]<=plane);
@@ -60,7 +115,7 @@ export function buccolingual(parts,plane) {
         if((v[m+2]<=plane)!==inside){
           const t=(plane-v[m+2])/(v[n+2]-v[m+2]);
           const start=pts.length;
-          face.push(start/7);
+          face.push(original+start/7);
           for(let j=0;j<7;j++)pts.push(v[m+j]+(v[n+j]-v[m+j])*t);
           edge.push([pts[start],pts[start+1]]);
         }
@@ -72,14 +127,27 @@ export function buccolingual(parts,plane) {
       outline[material==='gingiva'&&edge[0][0]<0?1:0].push(...edge);
     }
     for(const loop of outline)if(loop.length){
-      const center=pts.length/7;
+      const center=original+pts.length/7;
       let sx=0,sy=0;
       for(const [u,v] of loop){sx+=u;sy+=v}
-      pts.push(sx/loop.length,sy/loop.length,plane,0,0,1,1.03);
-      for(const [u,v] of loop)pts.push(u,v,plane,0,0,1,.91);
+      // Keep the tooth sections just ahead of the gingival cut face.
+      const capZ=plane+(material==='enamel'?.008:material==='root'?.004:0);
+      pts.push(sx/loop.length,sy/loop.length,capZ,0,0,1,1.03);
+      for(const [u,v] of loop)pts.push(u,v,capZ,0,0,1,material==='enamel'?.99:.85);
       for(let i=1;i<loop.length;i+=2)idx.push(center,center+i,center+i+1);
+      if(material==='enamel'){
+        // Trace the closed section one more time inside the enamel rim.
+        // Its inset is an illustration, not a dentin thickness measurement.
+        const cx=sx/loop.length,cy=sy/loop.length,inner=[cx,cy,capZ+.006,0,0,1,1.03],edges=[];
+        for(const [u,v] of loop)inner.push(cx+.774*(u-cx),cy+.75*(v-cy),capZ+.006,0,0,1,.92);
+        for(let j=1;j<loop.length;j+=2)edges.push(0,j,j+1);
+        result.push({material:'dentin',mesh:{points:new Float32Array(inner),faces:new Uint16Array(edges)}});
+      }
     }
-    result.push({material,mesh:{points:new Float32Array(pts),faces:new Uint16Array(idx)}});
+    const points=new Float32Array(v.length+pts.length);
+    points.set(v);
+    points.set(pts,v.length);
+    result.push({material,mesh:{points,faces:new Uint16Array(idx)}});
   }
   return result;
 }

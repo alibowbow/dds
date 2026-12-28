@@ -1,6 +1,6 @@
-import {lowerOutline} from './preortho-model.js?v=3';
-import {deepLandmarks,deepPose,mandibular,rimMid} from './preortho-deep.js?v=3';
-import {planeZ,rimHalf} from './preortho-appliance.js?v=3';
+import {lowerOutline} from './preortho-model.js?v=4';
+import {deepLandmarks,deepPose,mandibular,rimMid} from './preortho-deep.js?v=4';
+import {planeZ,rimHalf} from './preortho-appliance.js?v=4';
 // World-space teaching annotations. Vector lengths are sized for legibility.
 // A barred end is a stop at the shield. Dashed arrows show a change of
 // posture or position, never an applied force.

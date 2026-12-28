@@ -92,7 +92,7 @@ function orient(part){
     }
     points[i+6]=q[i+6];
   }
-  const mesh={points,faces};
+  const mesh={...part.mesh,points,faces};
   if(map.size>=6)map.delete(map.keys().next().value);
   map.set(key,mesh);
   return mesh;
