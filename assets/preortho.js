@@ -1,7 +1,7 @@
 import {deepPaths} from './preortho-deep.js?v=4';
 import {pose,buildScene} from './preortho-model.js?v=4';
 import {family,applianceParts} from './preortho-appliance.js?v=4';
-import {camera,renderer,detailCamera} from './preortho-render.js?v=4';
+import {camera,renderer,detailCamera} from './preortho-render.js?v=4.1';
 import {annotate,labelParts} from './preortho-forces.js?v=4';
 import {section,deviceSection} from './preortho-section.js?v=4';
 
@@ -293,7 +293,7 @@ function render() {
       deviceSection(p,posterior||selectedView==='rear',!solo):section(p,comparing);
     sceneKey=key;
   }
-  const view=solo||posterior?detailCamera(w,h,yaw,pitch,currentParts,!solo&&posterior,roots):
+  const view=solo||posterior?detailCamera(w,h,yaw,pitch,currentParts,!solo&&posterior,roots,deepMode()):
     camera(w,h,yaw,pitch,archOnly,cut,roots,deepMode(),lowerOnly);
   view.fast=!!fast;
   view.zoom*=magnify;

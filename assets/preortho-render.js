@@ -18,7 +18,7 @@ export function renderer(canvas) {
 
 // Bound the full path, not a single pose. This keeps the two sides of a
 // comparison at equal magnification, including while orbiting a cutaway.
-const envelope=[[0,-25],[33,-25],[34,-6],[32,2],[28,12],[19,20],[11,24],[0,26]];
+const envelope=[[0,-27],[30,-27],[33,-24],[34,-6],[33,2],[29,12],[20,20],[11,24],[0,26]];
 export function camera(width,height,az,el,archOnly,cut=false,roots=false,deep=false,lowerOnly=false) {
   let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
   for(const [l,z] of envelope.concat(cut?[[0,36],[14,32]]:[])) {
@@ -27,8 +27,8 @@ export function camera(width,height,az,el,archOnly,cut=false,roots=false,deep=fa
       x0=min(x0,u);x1=max(x1,u);z0=min(z0,v);z1=max(z1,v);
     }
   }
-  const top=lowerOnly?6:roots?28.4:deep?15.7:18.8;
-  const bottom=lowerOnly?(roots?-24:-16):archOnly?-13.4:deep?(roots?-33:-24.8):-top;
+  const top=lowerOnly?6:roots?29.4:deep?(cut?17:15.7):cut?19.5:18.8;
+  const bottom=lowerOnly?(roots?-24:-17.5):archOnly?-13.4:deep?(roots?-31:-24.8):-top;
   const spanX=x1-x0+4, spanY=(top-bottom)*abs(cos(el))+(z1-z0)*abs(sin(el))+3;
   const zoom=min(width/spanX,height/spanY);
   return {az,el,zoom,cx:width/2-.5*zoom*(x0+x1),
@@ -37,13 +37,16 @@ export function camera(width,height,az,el,archOnly,cut=false,roots=false,deep=fa
 
 // Frame a detached appliance from its actual silhouette. Use the same fixed
 // magnification for posterior comparisons, including when the cheeks move.
-export function detailCamera(w,h,az,el,parts,posterior=false,roots=false){
+export function detailCamera(w,h,az,el,parts,posterior=false,roots=false,deep=false){
   if(posterior) {
-    const v=camera(w,h,az,el,false,false,roots);
-    v.zoom=min(w/85,h/((roots?58:40)+24*abs(sin(el))));
-    v.cx=w*.5-v.zoom*11*sin(az);
-    v.cy=h*.5+v.zoom*11*sin(el)*cos(az);
-    return v;
+    // The deep-bite hinge drops the lower cast further than the upper
+    // cast rises. Leave room below the rim for the entire opening path.
+    // At oblique angles the cheek width also projects onto the Y axis.
+    const tilt=abs(sin(el)),centre=deep?-3.45*(1-tilt):0;
+    const span=(roots?53:40)+tilt*(22+40*abs(sin(az)));
+    const zoom=min(w/85,h/span);
+    return {az,el,zoom,cx:w*.5-zoom*11*sin(az),
+      cy:h*.5+zoom*(11*sin(el)*cos(az)+centre*cos(el))};
   }
   let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
   const a=cos(az),b=sin(az),c=cos(el),d=sin(el);
