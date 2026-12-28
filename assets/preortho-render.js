@@ -102,7 +102,7 @@ function raster(faces,p,w,h,zbuf,pixels,alpha,base,reveal) {
 // Bound the full path, not a single pose. This keeps the two sides of a
 // comparison at equal magnification, including while orbiting a cutaway.
 const envelope=[[0,-25],[33,-25],[34,-6],[32,2],[28,12],[19,20],[11,24],[0,26]];
-export function camera(width,height,az,el,archOnly,cut=false,roots=false) {
+export function camera(width,height,az,el,archOnly,cut=false,roots=false,deep=false,lowerOnly=false) {
   let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
   for(const [l,z] of envelope.concat(cut?[[0,36],[14,32]]:[])) {
     for(const x of cut?[-l]:[-l,l]){
@@ -110,7 +110,8 @@ export function camera(width,height,az,el,archOnly,cut=false,roots=false) {
       x0=min(x0,u);x1=max(x1,u);z0=min(z0,v);z1=max(z1,v);
     }
   }
-  const top=roots?28.4:18.3, bottom=archOnly?-13.4:-top;
+  const top=lowerOnly?7:roots?28.4:18.3;
+  const bottom=lowerOnly?(roots?-24:-16):archOnly?-13.4:deep?(roots?-33:-25):-top;
   const spanX=x1-x0+4, spanY=(top-bottom)*abs(cos(el))+(z1-z0)*abs(sin(el))+3;
   const zoom=min(width/spanX,height/spanY);
   return {az,el,zoom,cx:width/2-.5*zoom*(x0+x1),

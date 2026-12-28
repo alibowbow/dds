@@ -8,9 +8,9 @@
   <meta name="theme-color" content="#4f46e5">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/theme.css?v=7">
-  <link rel="stylesheet" href="assets/preortho.css?v=2">
+  <link rel="stylesheet" href="assets/preortho.css?v=3">
   <script src="assets/theme.js?v=5" defer></script>
-  <script src="assets/preortho.js?v=2" type="module"></script>
+  <script src="assets/preortho.js?v=3" type="module"></script>
 </head>
 <body>
 <header class="hero">
@@ -67,6 +67,13 @@
         </button>
       </div>
       <div class="viewer" id="viewer">
+        <div id="deep-options" role="group" aria-label="과개교합의 변화 원리" hidden>
+          <span>변화 원리</span>
+          <button type="button" data-mechanism="combined" aria-pressed="true">복합 변화</button>
+          <button type="button" data-mechanism="eruption" aria-pressed="false">구치 맹출</button>
+          <button type="button" data-mechanism="angle" aria-pressed="false">전치 경사</button>
+          <button type="button" data-mechanism="intrusion" aria-pressed="false">전치 함입</button>
+        </div>
         <div class="tools">
           <div id="device-tools" class="layers">
             <button type="button" id="labels" aria-pressed="true">부위 표시</button>
@@ -87,9 +94,11 @@
           <div class="model"><strong id="endpoint" hidden>변화 예시</strong><canvas id="teeth" aria-hidden="true"></canvas></div>
         </div>
         <div class="legend" id="legend">
-          <span class="risk">압력·간섭</span>
-          <span class="contact">접촉력</span>
-          <span class="move">위치 변화</span>
+          <span id="risk-key" class="risk">압력·간섭</span>
+          <span id="gap-key" class="measure" hidden>구치부 여유</span>
+          <span class="measure" id="height-key" hidden>수직피개</span>
+          <span class="contact" id="contact-key">접촉력</span>
+          <span class="move" id="motion-key">위치 변화</span>
         </div>
         <div class="views">
           <div class="angles" role="group" aria-label="3D 모형 시점">
@@ -100,6 +109,7 @@
             <button type="button" data-view="angle">사선</button>
             <button type="button" data-view="side">측면</button>
             <button type="button" data-view="arch">상악</button>
+            <button type="button" data-view="lower" hidden>하악 기준</button>
             <button type="button" data-view="cut">앞니 단면</button>
             <button type="button" data-view="molar">구치 단면</button>
           </div>
@@ -123,6 +133,7 @@
             <button type="button" data-step="1">장착</button>
             <button type="button" data-step="2">유도</button>
             <button type="button" data-step="3">변화 예시</button>
+            <button type="button" data-step="4" hidden>변화 예시</button>
           </div>
         </div>
       </div>
@@ -135,6 +146,7 @@
         <p id="caption" aria-live="polite" aria-atomic="true"></p>
       </div>
       <dl id="structure"></dl>
+      <dl id="deep-notes" hidden></dl>
       <dl id="clinical">
         <div><dt>적응증</dt><dd id="indication"></dd></div>
         <div><dt>차단 대상</dt><dd id="block"></dd></div>
@@ -158,6 +170,9 @@
           <li><a href="https://www.forest-one.co.jp/asset/preortho_catalogue.pdf#page=5" target="_blank" rel="noopener noreferrer">Forest-one 제품 안내</a>와 <a href="https://www.ipreortho.com/specification" target="_blank" rel="noopener noreferrer">국내 구조 자료</a>를 기준으로 적응증과 설계 원리를 요약했습니다. 각 타입은 해당 교합의 교정 후 유지에도 사용됩니다.</li>
           <li><a href="https://www.ipreortho.com/ifu" target="_blank" rel="noopener noreferrer">국내 사용설명서</a>에서 제품별 착용법과 주의사항을 확인하세요. 그림은 타입별 구조를 단순화해 장착 시 물림과 혀 위치를 보여줍니다.</li>
           <li><a href="https://www.shien.co.jp/media/sample/s3/BK09035.pdf#page=18" target="_blank" rel="noopener noreferrer">프리올소 임상 교재의 개방교합 예시</a>와 <a href="https://www.ipreortho.com/_files/ugd/a4f3b0_3cc176fbf3ca48598c9a7358cb9de2e2.pdf#page=2" target="_blank" rel="noopener noreferrer">국내 반대교합 증례 자료</a>를 참고해 구치부 교합 림과 전치 유도면의 차이를 표현했습니다.</li>
+          <li><a href="https://www.forest-one.co.jp/products/preortho/" target="_blank" rel="noopener noreferrer">Forest-one Type I 적응증</a>과 <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11187439/" target="_blank" rel="noopener noreferrer">성장기 과개교합의 체계적 문헌고찰</a>을 구분해 적용했습니다. 문헌고찰은 전방 교합판과 고정식 교정 등 다른 치료법을 다룹니다. 구치까지 덮는 Type I의 실제 접촉은 증례마다 다르며, 구치 맹출이나 전치 함입을 일정하게 일으킨다는 뜻은 아닙니다.</li>
+          <li><a href="https://www.jos.gr.jp/asset/info_public2025.pdf#page=9" target="_blank" rel="noopener noreferrer">일본교정치과학회의 과개교합 진료지침 초안</a>에서는 전방 교합판을 설명할 때 전치부의 추가 맹출 억제와 구치부 맹출, 하악 후하방 회전에 따른 상대적 함입을 다룹니다. 구치부 여유가 있더라도 맹출의 정도와 안정성은 달라질 수 있습니다.</li>
+          <li><a href="https://www.sciencedirect.com/science/article/pii/S1073874613000558" target="_blank" rel="noopener noreferrer">과개교합의 교정 원리</a>와 <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4691990/" target="_blank" rel="noopener noreferrer">스피 만곡의 변화</a>를 참고했습니다. 모형에서는 상악을 고정하고 하악의 회전과 치아의 이동을 분리합니다. 턱의 회전축, 맹출 양상과 치축 변화는 원리 설명을 위한 설정입니다.</li>
           <li><a href="https://www.aapd.org/media/Policies_Guidelines/BP_DevelopDentition.pdf" target="_blank" rel="noopener noreferrer">미국소아치과학회 발육기 교합 지침</a>을 참고해 치성·골격성 원인과 평소 혀 위치를 구분했습니다.</li>
           <li><a href="https://doi.org/10.5933/JKAPD.2025.52.4.496" target="_blank" rel="noopener noreferrer">Seo 등, 대한소아치과학회지 2025</a>에서 기능성 반대교합 30명의 전치 경사 변화를 보고했습니다. 단기 단일군 관찰로 골격성 III급의 장기 효과를 판단하기는 어렵습니다.</li>
         </ul>

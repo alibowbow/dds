@@ -1,11 +1,13 @@
-import {planeZ,rimHalf} from './preortho-appliance.js?v=2';
+import {lowerOutline} from './preortho-model.js?v=3';
+import {deepLandmarks,deepPose,mandibular,rimMid} from './preortho-deep.js?v=3';
+import {planeZ,rimHalf} from './preortho-appliance.js?v=3';
 // World-space teaching annotations. Vector lengths are sized for legibility.
 // A barred end is a stop at the shield. Dashed arrows show a change of
 // posture or position, never an applied force.
 const {sin,cos,max,min,hypot}=Math;
 const colors={risk:'#d84930',contact:'#00796e',move:'#6546d8'};
 
-export function annotate(canvas,view,p,{cut,posterior,archOnly,scale}) {
+export function annotate(canvas,view,p,{cut,posterior,archOnly,lowerOnly,scale}) {
   const pen=canvas.getContext('2d');
   const {zoom,cx,cy,az,el}=view;
   const project=([x,y,z])=>[
@@ -54,6 +56,9 @@ export function annotate(canvas,view,p,{cut,posterior,archOnly,scale}) {
   const {id,appliance:on,open,change,space,overlap,guide}=p;
   const first=1-open, start=first*(1-change), end=change*(1-on);
   const surface=on*p.load;
+  if(id==='deep'){
+    return deepGuides(p,{cut,posterior,lowerOnly,az,scale,project,vector,pen});
+  }
   if(posterior){
     const x=p.id==='cross'&&!p.revised?31:32.4;
     for(const side of [-1,1]){
@@ -78,14 +83,6 @@ export function annotate(canvas,view,p,{cut,posterior,archOnly,scale}) {
     }
     vector(at(up+2.5,35.9),at(up+2.5,29.1),'contact',surface);
     vector(at(up+1.8,upper+5.7),at(up+1.8,upper),'move',end);
-  } else if(id==='deep') {
-    for(const s of rows) {
-      // Closing tendency, contact reaction, then a different overlap on removal.
-      vector(at(s*10,29),at(s*2.4,29),'risk',start);
-      vector(at(s*1,28),at(s*8,28),'contact',surface);
-      const column=cut?x:x*s;
-      vector([column,s*.4,28+3*s],[column,s*6.8,28+3*s],'move',end);
-    }
   } else if(id==='crowd') {
     for(const s of sides) {
       vector([s*33,3,14],[s*(on>0?26.8:24.7),3,14],'risk',max(start,on),on>.3);
@@ -180,4 +177,109 @@ export function labelParts(canvas,view,p,key,density) {
     ctx.fillStyle='#113f6d';ctx.fillText(name,left+pad,mid+.5);
   }
   ctx.restore();
+}
+
+// The reaction at the anterior stop ends at removal. The later arrows
+// describe motion in the arch frame, never a molar force from the appliance.
+function deepGuides(p,{cut,posterior,lowerOnly,az,scale,project,vector,pen}) {
+  const {upper,lower}=deepLandmarks(p);
+  const keys={};
+  const sign=cut?-1:sin(az)<0?-1:1;
+  const side=Math.abs(sin(az))>.52;
+  const sides=side||cut?[sign]:[-1,1];
+  const point=(x,pair)=>[x,pair[0],pair[1]];
+  const local=(x,y,z)=>lowerOnly?[x,y,z]:point(x,mandibular(p,y,z));
+  const edge=point(sign*2.9,lower),top=point(sign*4.4,upper);
+  const mark=(points,color,dotted=false,r=1.85)=>{
+    pen.save();
+    pen.lineJoin=pen.lineCap='round';
+    for(const halo of [true,false]){
+      pen.strokeStyle=halo?'#ffffffd9':color;
+      pen.lineWidth=(r+(halo?2.9:0))*scale;
+      if(dotted)pen.setLineDash([4*scale,4*scale]);
+      pen.beginPath();
+      for(const [i,v] of points.entries()){
+        const [x,y]=project(v);
+        if(!i)pen.moveTo(x,y);else pen.lineTo(x,y);
+      }
+      pen.stroke();
+    }
+    pen.restore();
+  };
+  const dot=(v,color)=>{
+    const [x,y]=project(v);
+    pen.save();pen.fillStyle=color;pen.strokeStyle='white';pen.lineWidth=1.6*scale;
+    pen.beginPath();pen.arc(x,y,3.4*scale,0,2*Math.PI);pen.fill();pen.stroke();pen.restore();
+  };
+  if(lowerOnly&&side) {
+    // The true incisal and cusp positions remain visible when the jaw
+    // rotates in the other views. Only relative dental changes move here.
+    if(p.change>.01)mark(lowerOutline(deepPose(0),sign),'#647185',true,1.55);
+    mark(lowerOutline(p,sign),colors.move,false,1.9);
+    keys.height=p.change>.01?'교합선 · 점선은 처음':'하악 교합선';
+  }
+  if(!posterior&&!lowerOnly&&p.open<.06){
+    keys.height='수직피개';
+    const x=side?sign*3:9,z=side?34.5:32;
+    mark([[x,upper[0],z],[x,lower[0],z]],colors.move);
+    for(const y of [lower[0],upper[0]])mark(
+      side?[[x,y,z-1],[x,y,z+1]]:[[x-1,y,z],[x+1,y,z]],colors.move);
+  }
+  if(!lowerOnly&&p.appliance>.2) {
+    if(!posterior){
+      if(p.load>.12){
+        keys.contact=true;
+        vector(top,[top[0],upper[0]+5.8,upper[1]-1],'contact',p.load);
+        vector(edge,[edge[0],edge[1]-5.8,edge[2]-.9],'contact',p.load);
+        dot(top,colors.contact);dot(edge,colors.contact);
+      }
+      if(cut){
+        keys.motion='혀 유도';
+        vector([0,-4,14],[0,2,18],'move',p.appliance);
+      }
+      if(!side&&!cut){
+        keys.risk=true;
+        for(const s of sides)vector([s*35,3,14],[s*29,3,14],'risk',p.appliance,true);
+      }
+    }else{
+      keys.risk=true;keys.motion='혀 유도';
+      for(const s of sides)vector([s*40,2,planeZ],[s*32,2,planeZ],'risk',p.appliance,true);
+      vector([0,-6,planeZ],[0,1.8,planeZ],'move',p.appliance);
+    }
+    // Only mark the segment where the lower molar is clear of the rim.
+    if(!cut&&(side||posterior))for(const s of sides){
+      const x=s*22,z=planeZ,a=rimMid(z)-rimHalf(p),b=mandibular(p,.42,z)[0];
+      if(a-b>.43){
+        keys.gap=true;
+        mark([[x,b,z],[x,a,z]],'#a95c09',false,2.2);
+        for(const y of [a,b])mark(posterior?[[x-1.4,y,z],[x+1.4,y,z]]:
+          [[x,y,z-1.6],[x,y,z+1.6]],'#a95c09');
+      }
+    }
+  }
+  if(p.change<=.01)return keys;
+  if(p.growth>0&&!cut){
+    keys.motion=p.inclination&&side&&!posterior?'치아 이동':'구치 맹출';
+    for(const s of sides){
+      const z=side||posterior?6.8:14;
+      vector(local(s*22,-6.6,z),local(s*22,.85,z),'move',p.change);
+      if(side&&lowerOnly)vector(local(s*22,-6,-3.8),local(s*22,.62,-3.8),'move',p.change);
+    }
+    if(!posterior&&side&&!lowerOnly){
+      const base=[[sign*5,-14.5,25],[sign*16,-14.5,18],[sign*22,-14.5,7],[sign*22,-14.5,-5]];
+      mark(base,'#647185',true,1.45);
+      mark(base.map(a=>local(...a)),colors.move,false,1.65);
+    }
+  }
+  if(posterior)return keys;
+  if(p.inclination>0&&side){
+    keys.motion||='경사 변화';
+    if(!lowerOnly)vector([sign*4,upper[0]+1.8,upper[1]-5],[sign*4,upper[0]+2.4,upper[1]+1],'move',p.change);
+    vector(local(sign*3,1.2,21),local(sign*3,.6,27),'move',p.change);
+  }
+  if(p.intrusion>0){
+    keys.motion='전치 함입';
+    vector(local(sign*3,3,25),local(sign*3,-4.8,25),'move',p.change);
+  }
+  return keys;
 }

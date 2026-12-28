@@ -1,5 +1,6 @@
-import {profile,bead,rimHalf} from './preortho-appliance.js?v=2';
-import {pose} from './preortho-model.js?v=2';
+import {profile,bead,rimHalf} from './preortho-appliance.js?v=3';
+import {deepPose,deepLandmarks,mandibular,rimMid} from './preortho-deep.js?v=3';
+import {pose} from './preortho-model.js?v=3';
 
 // Animated cutaway for the same pose as the cheek-side 3D view. Anterior is left.
 const enamel='M-3 0 Q-12-16-13-33 Q-14-43-10-53 Q-8-64-3-106 Q0-116 3-107 L13-55 C17-48 15-39 11-35 Q4-28 4-5 Q4 2-3 0Z';
@@ -99,7 +100,6 @@ function profileDrawing(p,back,worn) {
     let s='';
     if(cross)s=arrow('M189 69H158')+arrow('M121 108H152')+(p.revised?'':arrow('M58 43H91',true));
     if(p.id==='overjet')s=arrow('M98 69H130')+arrow('M53 106H94',true);
-    if(p.id==='deep')s=arrow('M'+upper+' 80v-31')+arrow('M'+lower+' 99v31');
     if(open)s=arrow('M251 88H218',true);
     return group(device,'opacity=".91"')+lead+inner+below+group(s,'opacity="'+(open?1:p.load)+'"');
   }
@@ -116,7 +116,7 @@ function appliance(p) {
 
 function dimension(p) {
   const {upper:u,lower:l,top:t,bottom:b}=points(p);
-  const vertical=p.id==='open'||p.id==='deep';
+  const vertical=p.id==='open';
   const ghost='fill="none" stroke="'+ink+'" stroke-width="1.2" stroke-dasharray="3 3"';
   if(vertical) {
     return `<path d="M${u} ${t}H50M${l} ${b}H50" ${ghost}/>`+rule(50,t,50,b)+
@@ -148,8 +148,71 @@ function arch(p,compare) {
 }
 
 export function section(p,compare) {
+  if(p.id==='deep')return defs+deepSection(p,compare);
   if(p.id==='crowd') return defs+arch(p,compare);
   const marks=compare?group(incisors(pose(p.id,0,p.revised),true),'stroke-dasharray="4 3" opacity=".8"'):'';
   return defs+softTissue(p)+incisors(p)+marks+
     (p.appliance>.01?appliance(p):dimension(p));
+}
+
+// Keep a fixed maxillary reference. The mandible, incisors, posterior
+// segment, rim and dotted baseline use the same motion as the 3D model.
+function deepSection(p,compare) {
+  const X=z=>245-6.17*z,Y=y=>74-3.8*y;
+  const xy=([y,z])=>X(z).toFixed(2)+' '+Y(y).toFixed(2);
+  const initial=deepPose(0),now=deepLandmarks(p);
+  const {upper:u,lower:l}=now,top=Y(u[0]),bottom=Y(l[0]);
+  const gold='#ae610a';
+  // Root lengths are abbreviated in this strip so both dental arches fit
+  // through the entire opening cycle. Edge positions remain unscaled.
+  const anterior='M-3 0 Q-13-18-12-36 Q-9-51-3-78 Q0-86 3-78 L12-42 Q16-33 10-28 Q4-20 4-4 Q3 1-3 0Z';
+  const molar='M-21-26 Q-26-2 -15-1 Q-8 1 -3-3 Q3-6 9-2 Q18 2 21-4 Q25-11 21-26 Q18-35 10-38 L-8-38 Q-19-36-21-26Z';
+  function drawRow(q,ghost){
+    const {upper,lower,molars}=deepLandmarks(q);
+    function crown(at,s,a,d,scale=1) {
+      const item=path(d,ghost?'none':'url(#enamel)',ghost?accent:'#908878',ghost?1.9:1.25);
+      const angle=Math.atan2(Math.sin(a)*6.17,Math.cos(a)*3.8)*180/Math.PI;
+      return group(item,'transform="translate('+xy(at)+') rotate('+angle+') scale('+scale+' '+s*scale+')"');
+    }
+    let svg='';
+    if(!ghost){
+      svg+=path('M50 32Q77 13 133 29L278 29Q300 33 298 46L134 47Q99 33 59 44Z','url(#soft)');
+      const gums=molars.map(m=>xy(m.neck));
+      const base=molars.map(m=>xy(m.base)).reverse();
+      svg+=path('M'+xy(now.gingiva)+'L'+gums.join('L')+'L'+base.join('L')+'L'+xy(mandibular(p,-13,25.45))+'Z','url(#soft)');
+    }
+    for(const [j,m] of molars.entries()){
+      const size=[.83,.94,1.05][j];
+      if(!ghost)svg+=crown([0,[15.88,7.97,-2.03][j]],1,0,molar,size);
+      if(!ghost||p.growth>0)svg+=crown(m.tip,-1,-q.jaw,molar,size);
+    }
+    svg+=crown(lower,-1,-q.jaw-q.tipL,anterior,.71);
+    if(!ghost||p.inclination>0)svg+=crown(upper,1,q.tipU,anterior,.8);
+    const jaw=[mandibular(q,-13,26),mandibular(q,-13,-5)];
+    if(!ghost||p.growth>0)svg+=path('M'+xy(jaw[0])+'L'+xy(jaw[1]),'none',ghost?accent:ink,ghost?1.65:2.25);
+    return ghost?group(svg,'stroke-dasharray="4 3" opacity=".72"'):svg;
+  }
+  let s=drawRow(p,false);
+  if(compare||p.change>.015)s+=drawRow(initial,true);
+  if(p.appliance>.005){
+    const left=Y(rimMid(29)),right=Y(rimMid(-4));
+    const plate=path('M39 '+left+'L280 '+right,'none',blue,7.1)+
+      path('M39 '+left+'L280 '+right,'none','#58b6ea',4.1)+
+      path('M36 45 Q32 86 39 110 M112 57Q103 94 139 113','none',blue,9);
+    s+=group(plate,'opacity="'+p.appliance+'"');
+    const high=Y(rimMid(6.8)-rimHalf(p)),low=Y(mandibular(p,.42,6.8)[0]);
+    const gap=path('M196 '+high+'h14m-7 0V'+low+'m-7 0h14','none',gold,2.25);
+    s+=group(gap+path('M203 '+((high+low)/2)+'L309 90V30','none',gold,1.3)+
+        label(329,20,'구치부 여유','end'), 'opacity="'+p.appliance+'"');
+    if(p.load>.01)s+=group(arrow('M'+X(u[1])+' '+top+'v-22')+
+      arrow('M'+X(l[1])+' '+bottom+'v22')+label(2,20,'전치 접촉'),'opacity="'+p.load+'"');
+    else s+=label(5,20,'교합 림');
+  }else{
+    const dash='stroke="'+accent+'" stroke-dasharray="3 3"';
+    s+='<path d="M'+X(u[1])+' '+top+'H32M'+X(l[1])+' '+bottom+'H32" '+dash+'/>'+
+      rule(32,top,32,bottom)+label(7,Math.min(145,Math.max(top,bottom)+20),bottom<top?'피개':'간격','start',accent);
+    s+=label(332,18,p.change>.01?'점선은 처음 위치':'앞니와 어금니','end');
+  }
+  const focus=p.change>.01?(p.growth?'하악 기준선의 회전':p.inclination?'치축 변화':'하악 전치의 함입'):'하악 기준선';
+  return s+label(320,160,focus,'end',ink);
 }

@@ -1,5 +1,6 @@
 import {patch,buccolingual} from './preortho-mesh.js?v=2';
-import {applianceParts,rimHalf,planeZ} from './preortho-appliance.js?v=2';
+import {applianceParts,rimHalf,planeZ} from './preortho-appliance.js?v=3';
+import {deepPose,deepNeck,moveMandible,seatOffset,seatPitch} from './preortho-deep.js?v=3';
 // Educational poses in model units. No elapsed treatment time or patient measurements.
 const {sin, cos, sqrt, PI, abs, min, max, exp, pow} = Math;
 const clamp = x => min(1, max(0, x));
@@ -13,7 +14,8 @@ const ease = (x,a,b) => {
 
 // The rim clears the incisal edges before the crossbite changes direction.
 // Guidance is a separate scene from the hypothetical bite after removal.
-export function pose(id, step, revised=false) {
+export function pose(id, step, revised=false, mechanism='combined') {
+  if(id==='deep')return deepPose(step,mechanism);
   const open = ease(step,.15,.78) * (1-ease(step,2.50,2.94));
   const appliance = ease(step,.62,.96) * (1-ease(step,2.10,2.48));
   const guide = ease(step,1.05,1.90);
@@ -22,9 +24,9 @@ export function pose(id, step, revised=false) {
   const load = ease(step,1.66,1.96)*(1-ease(step,2.03,2.17));
   const change = ease(step,2.38,2.88);
   const cross = id === 'cross';
-  const initial = {overjet:2.3, deep:5.45, crowd:1.7, open:-5.1, cross:2.1}[id];
-  const overlap = mix(initial, id==='open' ? .65 : id==='deep' ? 3.1 : 1.9, change);
-  const tipU = cross ? mix(-.221,.115,ease(step,2.34,2.79)) : id==='overjet' ? mix(.294,.128,change) : id==='deep' ? .155 : .102;
+  const initial = {overjet:2.3, crowd:1.7, open:-5.1, cross:2.1}[id];
+  const overlap = mix(initial, id==='open' ? .65 : 1.9, change);
+  const tipU = cross ? mix(-.221,.115,ease(step,2.34,2.79)) : id==='overjet' ? mix(.294,.128,change) : .102;
   const tipL = cross ? mix(.193,-.018,ease(step,2.43,2.84)) : .045;
   // Release the functional forward slide while the incisal edges are clear.
   // The trainer can then seat without pulling the mandible backwards.
@@ -103,17 +105,39 @@ function toothPose(arch,i,side,p) {
   const relief = i<3 ? 0 : mix([.12,.37,.67][i-3],[-.15,.49,-.09][i-3],p.protrusion/3.6);
   const eruption = (i===1 ? .49+crowd*1.12 : i===2 ? .23 : 0);
   const tip=s*(separation*.5-front*p.overlap*.5+eruption-relief*.5);
+  const neck=p.id==='deep'?deepNeck(p,s,i,front,h,eruption-relief*.5):tip+s*h*cos(tilt);
   return {
-    x:(width+offset)*sin(a), y:tip+s*h*cos(tilt),
+    x:(width+offset)*sin(a), y:neck,
     z:(length+offset)*cos(a)+(s<0?p.protrusion:0),
     mirror:side, yaw:Math.atan2(length*sin(a),width*cos(a))+swivel, pitch:-s*tilt, flip:-s
   };
 }
 
+// Project the actual incisal edges, canine tip and buccal cusp tips in the
+// mandibular frame. Each cusp is sampled before the jaw hinge transform.
+export function lowerOutline(p,side) {
+  const arch=arches[1],line=[];
+  arch.teeth.forEach(({mesh},i)=>{
+    const {x,y,z,mirror,yaw,pitch}=toothPose(arch,i,side,p);
+    const q=mesh.points;
+    const tips=i<3?[null]:[null,null];
+    for(let k=0;k<q.length;k+=7){
+      if(i>=3&&q[k+2]<0)continue;
+      const j=Number(i>=3&&q[k]>0);
+      const height=y+q[k+1]*cos(pitch)-q[k+2]*sin(pitch);
+      if(tips[j]&&tips[j][1]>=height)continue;
+      const u=mirror*q[k],v=q[k+1]*sin(pitch)+q[k+2]*cos(pitch);
+      tips[j]=[x+u*cos(yaw)+v*sin(yaw),height,z-u*sin(yaw)+v*cos(yaw)];
+    }
+    line.push(...tips);
+  });
+  return line;
+}
+
 // Scalloped gingival margin with interdental papillae and rounded cast base.
 function gum(arch,poses,p,cut) {
   const {s,width,length,teeth}=arch;
-  const end=teeth.at(-1).end+.12, height=14.5+p.space*.41;
+  const end=teeth.at(-1).end+.12, height=14.5+(p.id==='deep'?0:p.space*.41);
   let column;
   return patch(cut?72:144,24,true,(u,v)=>{
     if (!u) {
@@ -188,7 +212,7 @@ function lips(s,p) {
       return m+.5*a*(n-l+a*(2*l-5*m+4*n-h+a*(3*m-3*n+h-l)));
     };
     const dh=mix(smooth(1),smooth(3),f), dz=mix(smooth(0),smooth(2),f);
-    return [section?0:-14.2*sin(PI*u),s*(gap+dh+.05),lipZ+dz-6*(1-r*r),
+    return [section?0:-14.2*sin(PI*u),s*(gap+dh+.05)-(p.id==='deep'?p.open*2.18:0),lipZ+dz-6*(1-r*r),
       (section?1.045:.99)-.12*bell(17*(v-.37))-.12*(1-f)*bell(v*5)-.11*v];
   }
   return [patch(42,24,false,(u,v)=>sample(u,v,false)),
@@ -213,7 +237,7 @@ function tongueMesh(p,cut) {
       lift*(1-front)*.77*bell(6*(v-.77));
     // The lateral undersurface rests in the concavity of the two wings.
     const floor=-6.28+3.25*ease(abs(x),5,14.35)+2.22*ease(v,.66,.92);
-    const y=mix(free,max(floor,free),p.appliance);
+    const y=mix(free,max(floor,free),p.appliance)-(p.id==='deep'?p.open*2:0);
     return [x,y,z,.94+.035*contact+.025*sin(57*u)*sin(v*66)];
   });
 }
@@ -230,10 +254,11 @@ function cap(mesh,ring) {
   for(let i=3;i<surface.points.length;i+=7)surface.points[i]=1;
   return surface;
 }
-export function buildScene(p, archOnly=false, cut=false, roots=false, posterior=false) {
+export function buildScene(p, archOnly=false, cut=false, roots=false, posterior=false, lowerOnly=false) {
   let parts=[];
   for (const arch of arches) {
-    if (archOnly && arch.s<0) continue;
+    if ((archOnly&&arch.s<0)||(lowerOnly&&arch.s>0)) continue;
+    const first=parts.length;
     const poses=(cut?[-1]:[-1,1]).map(side=>arch.teeth.map((tooth,i)=>{
       const transform=toothPose(arch,i,side,p);
       parts.push({mesh:tooth.mesh,material:'enamel',...transform});
@@ -245,7 +270,11 @@ export function buildScene(p, archOnly=false, cut=false, roots=false, posterior=
       parts.push({mesh,material:'gingiva'});
       if(cut)parts.push({mesh:cap(mesh,24),material:'gingiva'});
     }
+    if(!lowerOnly&&p.id==='deep'&&arch.s<0&&p.jaw){
+      for(let j=first;j<parts.length;j++)parts[j]=moveMandible(parts[j],p);
+    }
   }
+  if(lowerOnly)return parts;
   const tongue=!archOnly&&(cut||posterior||p.id==='open') ? {mesh:tongueMesh(p,cut),material:'tongue'} : null;
   const reveal=cut && p.id==='open' && p.appliance>.001;
   if(tongue&&!reveal) parts.push(tongue);
@@ -267,7 +296,8 @@ export function buildScene(p, archOnly=false, cut=false, roots=false, posterior=
     for(const part of applianceParts(p,{cut,posterior})){
       // Allow room for the more pronounced palatal guide. The teeth in the
       // two Type III demos start and finish in the same positions.
-      parts.push(p.revised&&!posterior?{...part,z:-.75}:part);
+      if(p.id==='deep')parts.push({...part,y:seatOffset,pitch:seatPitch});
+      else parts.push(p.revised&&!posterior?{...part,z:-.75}:part);
     }
   }
   // In the open bite cutaway let the posterior contacts show through the
