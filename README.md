@@ -11,6 +11,7 @@
 | 🏠 **메인 허브** | `index.html` | 빠른 진입, 분야 필터, 통합 검색을 제공하는 임상 노트 허브 |
 | 💊 **치과 약물·처방 가이드** | `drug-guide.html` | 술식·상황별 처방 프로토콜, 약물 카탈로그, 알레르기 대체, 소아 용량, 응급·구강내과 복약지도 |
 | 🦴 **MRONJ 임상권고안 2025** | `mronj.html` | 약물관련 악골괴사의 진단·위험요인·예방/휴약·병기·보존/수술·재발·의사결정 |
+| 🦷 **프리올소 (PreOrtho)** | `preortho.html` | 성장기 교정장치 Type I·II·III의 적응증과 원리, 5가지 예시의 단계별 3D 시뮬레이션 |
 | 🫦 **교합학 (Occlusion)** | `occlusion.html` | CR/MIP·하악운동·교합 양식·교합기·임플란트 교합·TMD·스플린트·교합조정 |
 | 🦷 **측두하악장애와 저작근장애** | `tmd-mmd.html` | DC/TMD 기반 감별, 자가관리·약물·교합장치·운동·물리치료·주사·관절 술식 |
 | 🦷 **임플란트 주위질환 · 합병증** | `peri-implant.html` | **텍스트 중심 임상 핸드북**. 건강·점막염·주위염 진단, 기준 탐침·방사선, 감별진단, 위험요인, 예방, 비수술·수술 치료, 보철·기계적 합병증, SPIC 유지관리, 차팅 템플릿 |
@@ -22,6 +23,13 @@
 | 🚨 **치과 진료 중 응급상황 대응** | `emergency.html` | 실신·쇼크·아나필락시스·흉통·천식·저혈당·경련·기도폐쇄의 첫 대응, 응급약물, BLS |
 | 🎗️ **암 치료 환자의 치과진료** | `cancer-care.html` | 암 수술·항암·방사선 전후 발치·임플란트, CBC 판단, ORN·MRONJ, 협진 기준 |
 | 🩺 **전신질환자 치과관리** | `systemic.html` | 심혈관·당뇨·신장·간·임신·내분비·항암·면역억제 환자의 치과관리 |
+
+## 프리올소 시뮬레이션
+
+- Type I에서 [돌출](preortho.html#overjet)·[과개교합](preortho.html#deep)·[총생](preortho.html#crowd), Type II에서 [개방교합](preortho.html#open), Type III에서 [반대교합](preortho.html#cross)을 선택합니다.
+- `혀·입술 단면`에서 장치 안쪽을 보고 `치근`을 켜서 전치 경사를 확인할 수 있습니다. 기본 크기에서 드래그하면 회전하고 확대 후에는 이동합니다.
+- 빨강은 줄이려는 압력이나 간섭, 청록은 접촉했을 때의 힘, 보라색 점선은 위치 변화 예시입니다. 모형은 환자별 결과나 힘의 크기를 예측하지 않습니다.
+- 치열·연조직·장치는 자바스크립트로 생성하며 별도 모델 파일과 외부 렌더링 라이브러리가 필요 없습니다. 아래 로컬 서버나 GitHub Pages에서 열 수 있습니다.
 
 ## 임플란트 주위질환 노트 편집 원칙
 
@@ -58,6 +66,7 @@
 index.html          # 메인 허브
 drug-guide.html     # 약물·처방
 mronj.html          # MRONJ
+preortho.html       # 프리올소 교정 시뮬레이션
 occlusion.html      # 교합학
 tmd-mmd.html        # TMD·MMD
 peri-implant.html   # 임플란트 주위질환·합병증 — 텍스트 중심
@@ -69,6 +78,7 @@ kcd.html            # KCD 코드
 emergency.html      # 응급상황
 cancer-care.html    # 암 치료 환자
 systemic.html       # 전신질환
+assets/preortho*    # 프리올소 화면과 치열 모형
 assets/theme.css    # 공용 디자인 시스템
 assets/theme.js     # 다크모드·모바일 목차·읽기 진행도
 assets/charts.js    # 기존 노트에서 사용하는 경량 차트

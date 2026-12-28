@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>프리올소 교정 시뮬레이션 — JH의 덴탈시냅스</title>
+  <meta name="description" content="프리올소 Type I·II·III의 적응증과 원리. 돌출, 과개교합, 총생, 개방교합, 반대교합의 장치 착용과 변화 예시를 3D 치열과 단면으로 살펴봅니다.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/theme.css?v=7">
+  <link rel="stylesheet" href="assets/preortho.css">
+  <script src="assets/theme.js?v=5" defer></script>
+  <script src="assets/preortho.js" type="module"></script>
+</head>
+<body>
+<header class="hero">
+  <button class="themebtn hero-toggle" id="theme" type="button" aria-label="다크 모드로 전환"><svg aria-hidden="true"><use href="assets/icons.svg#i-moon"/></svg></button>
+  <div class="wrap">
+    <a class="crumb" href="index.html"><svg aria-hidden="true"><use href="assets/icons.svg#i-arrow-left"/></svg> JH의 덴탈시냅스 홈</a>
+    <h1>프리올소 <span lang="en">PreOrtho</span></h1>
+    <p class="sub">성장기 아이의 맞물림과 혀·입술의 위치를 안내하는 가철식 교정장치입니다.</p>
+  </div>
+</header>
+<main class="wrap">
+  <div class="types" role="group" aria-label="프리올소 타입">
+    <button type="button" data-type="1" aria-pressed="true">
+      <svg viewBox="0 0 52 52" aria-hidden="true"><path d="M17 5h17c-1 10-8 13-18 23-2 2-6 0-6-3 0-9 2-14 7-20Z"/><path d="M29 47c-3-7-3-14-1-22 1-4 5-4 7-1 4 6 7 15 7 23Z"/></svg>
+      <span><b>Type I</b><span>돌출<span class="wide"> · 과개교합 · 총생</span><span class="small"> 등 3종</span></span></span>
+    </button>
+    <button type="button" data-type="2" aria-pressed="false">
+      <svg viewBox="0 0 52 52" aria-hidden="true"><path d="M12 5h18c-2 5-7 9-11 15-2 3-6 2-7-1-2-5-2-10 0-14Z"/><path d="M22 47c-3-5-3-10-1-15 1-3 5-3 7-1 4 5 8 10 8 16Z"/></svg>
+      <span><b>Type II</b><span>개방교합</span></span>
+    </button>
+    <button type="button" data-type="3" aria-pressed="false">
+      <svg viewBox="0 0 52 52" aria-hidden="true"><path d="M22 5h18c0 9-1 14-5 24-1 4-5 4-7 0-4-6-6-15-6-24Z"/><path d="M13 47c-3-10-3-17-2-23 1-4 5-5 7-2 5 7 9 13 11 25Z"/></svg>
+      <span><b>Type III</b><span>반대교합</span></span>
+    </button>
+  </div>
+
+  <noscript>치열 모형을 움직이려면 자바스크립트를 켜 주세요. Type I은 돌출·과개교합·총생, Type II는 개방교합, Type III는 반대교합에 사용을 검토합니다.</noscript>
+
+  <div class="workspace">
+    <div class="demo">
+      <div class="toolbar">
+        <div id="cases" role="group" aria-label="Type I 증례">
+          <button type="button" data-case="overjet" aria-pressed="true">돌출</button>
+          <button type="button" data-case="deep" aria-pressed="false">과개교합</button>
+          <button type="button" data-case="crowd" aria-pressed="false">총생</button>
+        </div>
+        <h2 id="case-title" hidden></h2>
+        <button id="expand" type="button" aria-label="크게 보기" title="크게 보기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></svg>
+        </button>
+        <button id="compare" aria-pressed="false" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M8 5H4v14h4M16 5h4v14h-4"/></svg>전후 비교
+        </button>
+      </div>
+      <div class="viewer" id="viewer">
+        <div class="tools">
+          <div class="layers" role="group" aria-label="모형 표시">
+            <button type="button" id="vectors" aria-pressed="true">힘 표시</button>
+            <button type="button" id="roots" aria-pressed="false">치근</button>
+          </div>
+          <div class="zoom" role="group" aria-label="모형 확대">
+            <button type="button" id="smaller" aria-label="축소" disabled>−</button>
+            <button type="button" id="size" aria-label="원래 크기로">100%</button>
+            <button type="button" id="larger" aria-label="확대">+</button>
+          </div>
+        </div>
+        <div class="models" id="models" role="img" aria-label="회전 가능한 3D 치열 모형">
+          <div class="model" id="initial" hidden><strong>처음</strong><canvas aria-hidden="true"></canvas></div>
+          <div class="model"><strong id="endpoint" hidden>변화 예시</strong><canvas id="teeth" aria-hidden="true"></canvas></div>
+        </div>
+        <div class="legend" id="legend">
+          <span class="risk">압력·간섭</span>
+          <span class="contact">접촉력</span>
+          <span class="move">위치 변화</span>
+        </div>
+        <div class="views">
+          <div class="angles" role="group" aria-label="3D 모형 시점">
+            <button type="button" data-view="front">정면</button>
+            <button type="button" data-view="angle">사선</button>
+            <button type="button" data-view="side">측면</button>
+            <button type="button" data-view="arch">상악</button>
+            <button type="button" data-view="cut">혀·입술 단면</button>
+          </div>
+          <span class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 8V4L5 7l4 3M7 7h6c5 0 9 2 9 5s-4.5 5-10 5S2 15 2 12q0-1.5 1.6-2.7"/></svg><span id="gesture">드래그로 회전</span></span>
+        </div>
+      </div>
+      <div class="player">
+        <button type="button" id="play" aria-label="재생">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8Z"/></svg>
+        </button>
+        <div class="timeline">
+          <div class="rail">
+            <input type="range" id="progress" min="0" max="300" step="1" value="0" aria-label="시뮬레이션 단계">
+          </div>
+          <div class="stages" role="group" aria-label="단계 바로가기">
+            <button type="button" data-step="0" aria-pressed="true">처음</button>
+            <button type="button" data-step="1">장착</button>
+            <button type="button" data-step="2">유도</button>
+            <button type="button" data-step="3">변화 예시</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="explanation">
+      <div class="diagram">
+        <div class="diagram-heading"><h2 id="focus">수평피개</h2><span id="plane">앞니 단면</span></div>
+        <svg id="section" viewBox="0 0 340 166" aria-hidden="true"></svg>
+        <p id="caption" aria-live="polite" aria-atomic="true"></p>
+      </div>
+      <dl>
+        <div><dt>적응증</dt><dd id="indication"></dd></div>
+        <div><dt>차단 대상</dt><dd id="block"></dd></div>
+        <div><dt>힘의 방향</dt><dd id="principle"></dd></div>
+        <div><dt>혀·입술</dt><dd id="posture"></dd></div>
+        <div><dt>평가</dt><dd id="check"></dd></div>
+      </dl>
+    </div>
+  </div>
+
+  <div class="footnote">
+    <p><b>교육용 모형</b> · 마지막 장면은 장치를 뺀 상태의 가상 예시입니다. 개인별 이동량·치료 기간·성장 효과를 예측하지 않습니다.</p>
+    <details>
+      <summary>근거와 한계</summary>
+      <div>
+        <p>빨간 화살표 끝의 막대는 장치가 압력을 받는 곳입니다. 청록색은 접촉했을 때 치아에 작용할 수 있는 힘, 보라색 점선은 자세나 치아 위치의 변화 예시입니다. 화살표 길이로 힘의 크기를 비교할 수 없습니다. 시선과 나란한 화살표는 시점을 돌려 확인하세요.</p>
+        <p>Type은 제품 구분입니다. Angle 부정교합 분류와 다릅니다. 성장기에는 맹출 단계와 골격, 습관, 협조도를 함께 평가합니다.</p>
+        <ul>
+          <li><a href="https://www.forest-one.co.jp/asset/preortho_catalogue.pdf" target="_blank" rel="noopener noreferrer">Forest-one 제품 안내</a>와 <a href="https://www.ipreortho.com/specification" target="_blank" rel="noopener noreferrer">국내 구조 자료</a>를 기준으로 적응증과 설계 원리를 요약했습니다. 각 타입은 해당 교합의 교정 후 유지에도 사용됩니다.</li>
+          <li><a href="https://www.ipreortho.com/ifu" target="_blank" rel="noopener noreferrer">국내 사용설명서</a>에서 제품별 착용법과 주의사항을 확인하세요. 그림은 공통 구조를 단순화해 장착 시 물림과 혀 위치를 보여줍니다.</li>
+          <li><a href="https://www.shien.co.jp/media/sample/s3/BK09035.pdf#page=18" target="_blank" rel="noopener noreferrer">프리올소 임상 교재의 개방교합 예시</a>와 <a href="https://www.ipreortho.com/_files/ugd/a4f3b0_3cc176fbf3ca48598c9a7358cb9de2e2.pdf#page=2" target="_blank" rel="noopener noreferrer">국내 반대교합 증례 자료</a>를 참고해 구치부 교합 림과 전치 유도면의 차이를 표현했습니다.</li>
+          <li><a href="https://www.aapd.org/media/Policies_Guidelines/BP_DevelopDentition.pdf" target="_blank" rel="noopener noreferrer">미국소아치과학회 발육기 교합 지침</a>을 참고해 치성·골격성 원인과 평소 혀 위치를 구분했습니다.</li>
+          <li><a href="https://doi.org/10.5933/JKAPD.2025.52.4.496" target="_blank" rel="noopener noreferrer">Seo 등, 대한소아치과학회지 2025</a>에서 기능성 반대교합 30명의 전치 경사 변화를 보고했습니다. 단기 단일군 관찰로 골격성 III급의 장기 효과를 판단하기는 어렵습니다.</li>
+        </ul>
+        <p>혼합치열기 예시로 치관·치근과 연조직, 장치를 단순화했습니다. 치근은 치관의 기울기를 따라 움직입니다. 유치 치근 흡수, 실제 제품 치수, 정밀 교합 접촉, 조직의 응력은 계산하지 않습니다. 제시한 변화 폭은 연구에서 측정한 수치와 무관합니다.</p>
+      </div>
+    </details>
+  </div>
+</main>
+<dialog id="wide-view" aria-label="교정 시뮬레이션 크게 보기">
+  <p id="live-caption" aria-live="polite"></p>
+</dialog>
+</body>
+</html>
