@@ -26,6 +26,8 @@
 
 ## 프리올소 시뮬레이션
 
+- `장치 구조`에서 [Type I](preortho.html#type1)의 닫힌 전치 교합판, [Type II](preortho.html#type2)의 관통창과 두꺼운 구치부 림, [Type III 기존형](preortho.html#type3)과 [일본 신형](preortho.html#type3-new)의 상순 범퍼·비드를 비교합니다. 국내 공식 M 사이즈 사진과 2026년 일본 변경 안내를 바탕으로 한 교육용 근사 형상입니다.
+- `구치 단면`에서 볼·협측 범퍼·어금니·교합 림·설측 벽·혀를 확인합니다. 이 시점에서 교정 과정을 재생하면 같은 단면에서 차폐와 접촉 방향이 표시됩니다.
 - Type I에서 [돌출](preortho.html#overjet)·[과개교합](preortho.html#deep)·[총생](preortho.html#crowd), Type II에서 [개방교합](preortho.html#open), Type III에서 [반대교합](preortho.html#cross)을 선택합니다.
 - `혀·입술 단면`에서 장치 안쪽을 보고 `치근`을 켜서 전치 경사를 확인할 수 있습니다. 기본 크기에서 드래그하면 회전하고 확대 후에는 이동합니다.
 - 빨강은 줄이려는 압력이나 간섭, 청록은 접촉했을 때의 힘, 보라색 점선은 위치 변화 예시입니다. 모형은 환자별 결과나 힘의 크기를 예측하지 않습니다.

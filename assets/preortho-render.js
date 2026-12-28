@@ -4,7 +4,8 @@ const {min,max,cos,sin,sqrt,floor,ceil,abs} = Math;
 const palette = {
   enamel:[255,251,232,29], gingiva:[240,132,139,55], tongue:[205,92,104,25],
   lip:[222,102,108,39], root:[240,206,155,19],
-  active:[26,168,231,95], resin:[28,132,227,130]
+  active:[17,141,239,102], resin:[20,117,218,124],
+  cobalt:[4,104,197,100], slice:[77,199,244,63], bead:[41,163,236,124], accent:[9,166,202,90]
 };
 const CH = 7;
 
@@ -20,6 +21,7 @@ function project(part, view, out) {
   const m20=-D*b*mirror, m21=(V*c+D*a*d)*flip, m22=-V*d+D*a*c;
   const [r,g,bl,gloss]=palette[material];
   const tooth=material==='enamel';
+  const glossResin=material==='cobalt'||material==='accent'||material==='bead';
   for(let i=0;i<points.length;i+=7){
     const X=points[i],Y=points[i+1],Z=points[i+2];
     const U=points[i+3],W=points[i+4],T=points[i+5];
@@ -35,11 +37,27 @@ function project(part, view, out) {
     const ao=points[i+6]*min(1,.892+.0063*pz);
     const light=(.53+.26*key+.245*nz+.085*side)*ao;
     const sheen=gloss*(softbox**36+.55*side**22)+14*(1-nz)**4;
+    if(glossResin){
+      const fresnel=(1-nz)**3;
+      const shine=(softbox**64*.62+side**42*.5+
+        max(0,.91*ny+.415*nz)**26*.38)*gloss;
+      // Reflections from a long strip light and a broad overhead softbox.
+      const streak=max(0,1-abs(ny-.12+.13*nx)*11)**2*
+        max(0,1-abs(nx+.24))**2;
+      const band=max(0,1-abs(nx-.34+.08*ny)*7)**2*max(0,1-abs(ny+.24)*1.2);
+      const white=shine+61*fresnel+47*streak+29*band;
+      const glow=light*(.65+.49*key+.14*ny)+.09*nz;
+      out[i+3]=r*glow+white;
+      out[i+4]=g*glow+white+14*key+8;
+      out[i+5]=bl*(.32+.79*glow)+white*.9;
+      out[i+6]=nz;
+      continue;
+    }
     const ivory=tooth?max(0,1-Y/8):0;
     out[i+3]=r*light+sheen+8*ivory;
     out[i+4]=g*light+sheen+3-6*ivory;
     out[i+5]=bl*light+sheen+11-12*ivory+9*(1-nz);
-    out[i+6]=part.reveal?max(0,min(1,(17.3-Z)/6.2)):nz;
+    out[i+6]=part.reveal?max(0,min(1,(14.7-Z)/5.9)):nz;
   }
 }
 
@@ -83,7 +101,7 @@ function raster(faces,p,w,h,zbuf,pixels,alpha,base,reveal) {
 
 // Bound the full path, not a single pose. This keeps the two sides of a
 // comparison at equal magnification, including while orbiting a cutaway.
-const envelope=[[0,-25],[31,-25],[33,-4],[31,3],[25,15],[15,22],[6,26],[0,26]];
+const envelope=[[0,-25],[33,-25],[34,-6],[32,2],[28,12],[19,20],[11,24],[0,26]];
 export function camera(width,height,az,el,archOnly,cut=false,roots=false) {
   let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
   for(const [l,z] of envelope.concat(cut?[[0,36],[14,32]]:[])) {
@@ -92,7 +110,7 @@ export function camera(width,height,az,el,archOnly,cut=false,roots=false) {
       x0=min(x0,u);x1=max(x1,u);z0=min(z0,v);z1=max(z1,v);
     }
   }
-  const top=roots?28.4:18.3, bottom=archOnly?-7.8:-top;
+  const top=roots?28.4:18.3, bottom=archOnly?-13.4:-top;
   const spanX=x1-x0+4, spanY=(top-bottom)*abs(cos(el))+(z1-z0)*abs(sin(el))+3;
   const zoom=min(width/spanX,height/spanY);
   return {az,el,zoom,cx:width/2-.5*zoom*(x0+x1),
@@ -129,12 +147,13 @@ export function renderer(canvas) {
     }
     depth.fill(-Infinity);
     frame.data.fill(0);
-    let resin=false;
+    let resin=false,shield=false;
     for(const part of parts) {
-      if(part.alpha<1&&(!resin||part.part==='shield'||part.reveal)){
+      if(part.alpha<1&&(!resin||part.part==='shield'&&!shield||part.reveal)){
         if(!resin&&!view.fast)shadeContact(frame.data,depth,w,h,view.zoom);
         base.set(frame.data);
         resin=true;
+        if(part.part==='shield')shield=true;
       }
       const {mesh}=part;
       if(projected.length<mesh.points.length)projected=new Float32Array(mesh.points.length);
@@ -144,4 +163,25 @@ export function renderer(canvas) {
     if(!resin&&!view.fast)shadeContact(frame.data,depth,w,h,view.zoom);
     ctx.putImageData(frame,0,0);
   };
+}
+
+// Frame a detached appliance from its actual silhouette. Use the same fixed
+// magnification for posterior comparisons, including when the cheeks move.
+export function detailCamera(w,h,az,el,parts,posterior=false,roots=false){
+  if(posterior) {
+    const v=camera(w,h,az,el,false,false,roots);
+    v.zoom=min(w/85,h/((roots?58:40)+24*abs(sin(el))));
+    v.cx=w*.5-v.zoom*11*sin(az);
+    v.cy=h*.5+v.zoom*11*sin(el)*cos(az);
+    return v;
+  }
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  const a=cos(az),b=sin(az),c=cos(el),d=sin(el);
+  for(const {mesh:{points:p}} of parts)for(let i=0;i<p.length;i+=7){
+    const z=p[i+2]-12;
+    const x=a*p[i]-b*z,y=c*p[i+1]-d*(b*p[i]+a*z);
+    x0=min(x0,x);x1=max(x1,x);y0=min(y0,y);y1=max(y1,y);
+  }
+  const zoom=.882*min(w/(x1-x0),h/(y1-y0));
+  return {az,el,zoom,cx:w*.5-zoom*.5*(x0+x1),cy:h*.5+zoom*.5*(y0+y1)};
 }
