@@ -71,6 +71,20 @@ export function deepLandmarks(p) {
   return {upper,lower,gingiva,molars};
 }
 
+// Formation example: a taller anterior segment and a closing arc with
+// posterior clearance. It contains no appliance and no treatment phase.
+export function deepOrigin(step){
+  const p=deepPose(0);
+  const close=ease(step,1.93,3);
+  p.step=step;p.cause=true;
+  p.intrusion=1.06*(1-ease(step,.15,1.87));
+  p.jaw=.058*(1-close);
+  const {upper,lower}=deepLandmarks(p);
+  p.space=upperCover+lowerCover-(lower[0]-upper[0]);
+  p.posterior=-mandibular(p,0,6.8)[0];
+  return p;
+}
+
 export const seatOffset=-1.88,seatPitch=.013;
 export const rimMid=z=>seatOffset-z*Math.tan(seatPitch);
 

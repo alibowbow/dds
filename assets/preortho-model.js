@@ -2,7 +2,7 @@ import {palate} from './preortho-palate.js?v=4';
 import {crown} from './preortho-crowns.js?v=4';
 import {patch,buccolingual} from './preortho-mesh.js?v=4';
 import {applianceParts,rimHalf,planeZ} from './preortho-appliance.js?v=4';
-import {deepPose,deepNeck,moveMandible,seatOffset,seatPitch} from './preortho-deep.js?v=4';
+import {deepPose,deepNeck,moveMandible,seatOffset,seatPitch} from './preortho-deep.js?v=5';
 // Educational poses in model units. No elapsed treatment time or patient measurements.
 const {sin, cos, sqrt, PI, abs, min, max, exp, pow} = Math;
 const clamp = x => min(1, max(0, x));
@@ -13,6 +13,10 @@ const ease = (x,a,b) => {
   const v = clamp((x-a)/(b-a));
   return v*v*(3-2*v);
 };
+
+// Registration of the anterior channel to the illustrated incisors.
+// The buccolingual cut is registered separately at the second primary molar.
+export const seatZ=p=>p.id==='overjet'?.435:p.id==='cross'?(p.revised?-.55:.34):0;
 
 // The rim clears the incisal edges before the crossbite changes direction.
 // Guidance is a separate scene from the hypothetical bite after removal.
@@ -32,13 +36,15 @@ export function pose(id, step, revised=false, mechanism='combined') {
   const tipL = cross ? mix(.193,-.018,ease(step,2.43,2.84)) : .045;
   // Release the functional forward slide while the incisal edges are clear.
   // The trainer can then seat without pulling the mandible backwards.
-  const protrusion = cross ? 3.6*(1-ease(step,.32,.74)) : 0;
+  const protrusion = cross ? 3.6*(1-ease(step,.32,.74))+(revised?-.55:.35)*open : 0;
   const crowd = id==='crowd' ? 1-.72*change : 0;
   // The occlusal table determines the seated separation. Disengage
   // the appliance before demonstrating a possible later bite.
   const rim = rimHalf({id});
-  const posterior = (2*rim+.44+1.62*(1-seated))*open;
-  const space = (max(1.7,initial)+2*rim+.21+2.32*(1-seated))*open;
+  // Leave the relief of opposing cusp tips above and below the nominal
+  // thickness. The earlier separation put the cusps inside the resin.
+  const posterior = (2*rim+.914+1.62*(1-seated))*open;
+  const space = (max(1.7,initial)+2*rim+.548+2.32*(1-seated))*open;
   const resting = ease(step,.08,.8);
   const lipTrap = id==='overjet' ? 1-ease(step,.01,.5) : 0;
   const tongueFront = id==='open' ? 1-ease(step,.12,.72) : 0;
@@ -76,13 +82,22 @@ function toothPose(arch,i,side,p) {
   // Calibrated cusp clearance at the two illustrated closing positions.
   const relief = i<3 ? 0 : mix([.397,.56,.368][i-3],[.124,.385,.105][i-3],p.protrusion/3.6);
   const eruption = (i===1 ? .49+crowd*1.12 : i===2 ? .23 : 0);
+  const emerging=s===1&&i===1&&p.emerging?p.emerging:0;
   const tip=s*(separation*.5-front*p.overlap*.5+eruption-relief*.5);
   const neck=p.id==='deep'?deepNeck(p,s,i,front,h,eruption-relief*.5):tip+s*h*cos(tilt);
   return {
-    x:(width+offset)*sin(a), y:neck,
+    x:(width+offset)*sin(a), y:neck+emerging,
     z:(length+offset)*cos(a)+(s<0?p.protrusion:0),
     mirror:side, yaw:Math.atan2(length*sin(a),width*cos(a))+swivel, pitch:-s*tilt, flip:-s
   };
+}
+
+// One tooth in world coordinates, including the mandibular hinge, for
+// sampling contact landmarks on exactly the same surface as the renderer.
+export function toothSurface(p,s,i,side,lowerOnly=false) {
+  const arch=arches[s>0?0:1],tooth=arch.teeth[i];
+  const part={mesh:tooth.mesh,...toothPose(arch,i,side,p)};
+  return !lowerOnly&&s<0&&p.jaw?moveMandible(part,p):part;
 }
 
 // Project the actual incisal edges, canine tip and buccal cusp tips in the
@@ -111,7 +126,7 @@ export function lowerOutline(p,side) {
 // A new hinge transform must not retessellate its soft tissue on every frame.
 const tissueCache=new Map();
 function gum(arch,poses,p,cut) {
-  if(p.id!=='deep'||(arch.s<0&&(p.growth||p.intrusion)))return makeGum(arch,poses,p,cut);
+  if(p.id!=='deep'||p.cause||(arch.s<0&&(p.growth||p.intrusion)))return makeGum(arch,poses,p,cut);
   const key=arch.s+'/'+Boolean(cut);
   if(!tissueCache.has(key))tissueCache.set(key,makeGum(arch,poses,p,cut));
   return tissueCache.get(key);
@@ -131,7 +146,9 @@ function makeGum(arch,poses,p,cut) {
       const papilla=pow(abs(2*f-1),1.82);
       const prominence=bell(4*(f-.48));
       const depth=mix(teeth[i].d,teeth[j].d,blend)*.48;
-      const neck=mix(s*row[i].y,s*row[j].y,blend)-1.05-1.96*papilla+.13*prominence;
+      // Keep the gingival arch in place as the lateral incisor emerges.
+      const neck=mix(s*row[i].y-(i===1&&s>0?p.emerging||0:0),
+        s*row[j].y-(j===1&&s>0?p.emerging||0:0),blend)-1.05-1.96*papilla+.13*prominence;
       const taper=sqrt(max(.0001,1-pow(max(0,(t-end+.155)/.155),2)));
       const skew=s===1?p.crowd*(1.26*bell((a-teeth[0].center)*6.6)-2.9*bell((t-teeth[1].center)*6.6)):0;
       column={ca:cos(a),sa:sin(a),depth,neck,papilla,prominence,taper,skew};
@@ -229,12 +246,17 @@ function lips(s,p) {
     })];
 }
 
+export function tonguePoint(p){
+  const front=p.tongueFront, raise=p.tongueLift??p.guide;
+  return [0,(1-front)*(-2.25+1.47*p.open+6.68*raise)-(p.id==='deep'?p.open*2:0),
+    18.4+front*9.6+1.25*raise+2.9*raise*(1-p.open)];
+}
 function tongueMesh(p,cut) {
-  const front=p.tongueFront, raise=p.guide;
-  const reach=18.4+front*9.6+1.25*raise+2.9*raise*(1-p.open);
+  const front=p.tongueFront, raise=p.tongueLift??p.guide;
+  const [,tip,reach]=tonguePoint(p);
   // First retreat from the gap. Then position the dorsum above the support.
-  const tipHeight=(1-front)*(-2.25+1.47*p.open+6.68*raise);
-  const lift=ease(p.step,.73,1.67);
+  const tipHeight=tip+(p.id==='deep'?p.open*2:0);
+  const lift=p.cause?0:ease(p.step,.73,1.67);
   const surface=(u,v)=>{
     const a=(cut?PI:2*PI)*u;
     const width=14.3*sqrt(max(0,1-v**2.88));
@@ -320,7 +342,7 @@ export function buildScene(p, archOnly=false, cut=false, roots=false, posterior=
       // Allow room for the more pronounced palatal guide. The teeth in the
       // two Type III demos start and finish in the same positions.
       if(p.id==='deep')parts.push({...part,y:seatOffset,pitch:seatPitch});
-      else parts.push(p.revised&&!posterior?{...part,z:-.75}:part);
+      else parts.push(!posterior&&seatZ(p)?{...part,z:seatZ(p)}:part);
     }
   }
   // In the open bite cutaway let the posterior contacts show through the

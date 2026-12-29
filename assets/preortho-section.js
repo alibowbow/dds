@@ -1,6 +1,7 @@
+import {contactMap,bearing,reaction} from './preortho-load.js?v=5';
 import {profile,bead,rimHalf} from './preortho-appliance.js?v=4';
-import {deepPose,deepLandmarks,mandibular,rimMid} from './preortho-deep.js?v=4';
-import {pose} from './preortho-model.js?v=4';
+import {deepPose,deepLandmarks,mandibular,rimMid} from './preortho-deep.js?v=5';
+import {pose,seatZ} from './preortho-model.js?v=5';
 
 // Animated cutaway for the same pose as the cheek-side 3D view. Anterior is left.
 const enamel='M-3 0 Q-12-16-13-33 Q-14-43-10-53 Q-8-64-3-106 Q0-116 3-107 L13-55 C17-48 15-39 11-35 Q4-28 4-5 Q4 2-3 0Z';
@@ -44,7 +45,8 @@ function softTissue(p) {
   const a=upper+Math.sin(p.tipU)*48, b=lower+Math.sin(p.tipL)*45;
   const t=top-46, r=bottom+41;
   const front=p.tongueFront;
-  const x=232-98*front-6*p.guide-18*p.guide*(1-p.open),y=101-13*front-8*p.open-36*p.guide;
+  const raise=p.tongueLift??p.guide;
+  const x=232-98*front-6*raise-18*raise*(1-p.open),y=101-13*front-8*p.open-36*raise;
   const underside=218+6*p.appliance;
   const gap=(p.id==='open'?17:p.id==='overjet'?14:5)*(1-p.resting);
   const outer=(Math.min(upper,lower)-15)*(1-p.open)+(p.revised?100:80)*p.open;
@@ -69,7 +71,7 @@ function softTissue(p) {
 function profileDrawing(p,back,worn) {
   const a=profile(p,back?8:0);
   const cross=p.id==='cross',open=p.id==='open';
-  const point=([x,y,z])=>[back?68+8*(32-x):166+8.8*(27.2-z),89-5.4*y];
+  const point=([x,y,z])=>[back?68+8*(32-x):166+8.8*(27.2-z-(worn?seatZ(p):0)),89-5.4*y];
   function shape(poly,fill='url(#plate)') {
     if(!poly)return '';
     const d='M'+poly.map(v=>point(v).map(q=>q.toFixed(2)).join(',')).join('L')+'Z';
@@ -84,7 +86,13 @@ function profileDrawing(p,back,worn) {
       label(332,157,'혀 받침','end')+line('M306 139L278 130')+
       label(136,158,open?'두꺼운 교합 림':'교합 림','middle')+line('M136 142V93');
     if(worn){
-      s+=arrow('M8 83H53',true)+group(arrow('M114 78V36')+arrow('M114 101V140'),'opacity="'+p.load+'"');
+      s+=arrow('M8 83H53',true);
+      for(const [i,site] of contactMap(p).molars.entries()){
+        if(!bearing(p,site))continue;
+        const [x,y]=point(site.tip);
+        const [nx,ny]=reaction(site,p.normalMode);
+        s+=group(arrow('M'+x+' '+y+'l'+(-36*nx)+' '+(-36*ny)),'opacity="'+p.load+'"');
+      }
     }else s+=rule(153,89-5.4*rimHalf(p),153,89+5.4*rimHalf(p));
     return device+s;
   }
@@ -96,12 +104,17 @@ function profileDrawing(p,back,worn) {
     line(open?'M87 151H155V95':'M101 151H129L149 91');
   if(open)floor+=path('M155 57V121','none','#1c9582',2.6);
   if(worn){
-    const {upper,lower}=points(p);
     let s='';
-    if(cross)s=arrow('M189 69H158')+arrow('M121 108H152')+(p.revised?'':arrow('M58 43H91',true));
-    if(p.id==='overjet')s=arrow('M98 69H130')+arrow('M53 106H94',true);
-    if(open)s=arrow('M251 88H218',true);
-    return group(device,'opacity=".91"')+lead+inner+below+group(s,'opacity="'+(open?1:p.load)+'"');
+    if(cross&&!p.revised)s+=arrow('M58 43H91',true);
+    if(p.id==='overjet')s+=arrow('M53 106H94',true);
+    if(open)s+=label(6,157,'전치 관통창')+line('M87 151H155V95');
+    for(const site of contactMap(p).incisors){
+      if(!bearing(p,site))continue;
+      const [x,y]=point(site.tip);
+      const [,ny,nz]=reaction(site,p.normalMode);
+      s+=group(arrow('M'+x+' '+y+'l'+(-31*nz)+' '+(-31*ny)),'opacity="'+p.load+'"');
+    }
+    return group(device,'opacity=".91"')+lead+inner+below+s;
   }
   return device+lead+inner+below+floor;
 }
@@ -131,17 +144,17 @@ function arch(p,compare) {
   function crowns(c,trace=false) {
     let svg='';
     for(const s of [-1,1]) for(let i=2;i>=0;i--) {
-      const x=170+s*[23,65,96][i], y=[40,60,94][i]+c*(i===1?14:s===1&&i===0?-7:0);
+      const x=170+s*[23,65,96][i], y=[40,60,94][i]+(i===1?(p.emerging||0)*1.9:0)+c*(i===1?14:s===1&&i===0?-7:0);
       const tilt=s*([7,35,64][i]+c*[-26,23,0][i]);
       const crown=path('M-21-4Q-22-13-11-15Q1-19 14-14Q23-10 21-2Q17 11 1 14Q-15 13-21-4Z',trace?'none':'url(#enamel)',trace?accent:'#918977');
-      svg+=group(crown+(trace?'':path('M-14-3Q-2 6 12-4','none','#d1bfa1',2)),`transform="translate(${x} ${y}) rotate(${tilt}) scale(${i===0?1:.84})"`);
+      svg+=group(crown+(trace?'':path('M-14-3Q-2 6 12-4','none','#d1bfa1',2)),`opacity="${i===1?1-(p.emerging||0)*.155:1}" transform="translate(${x} ${y}) rotate(${tilt}) scale(${i===0?1:.84})"`);
     }
     return svg;
   }
   const shield=path('M39 125 Q55-4 170 7Q286-4 301 125','none',blue,9)+
     path('M94 121Q106 79 170 70Q234 79 246 121','none','#71c7fd',11)+
     label(170,153,'볼 쪽 차폐벽','middle',accent)+path('M112 148L42 119M228 148L298 119','none',ink,1.15)+
-    group(arrow('M12 89h27',true)+arrow('M328 89h-27',true),`opacity="${p.guide}"`);
+    group(arrow('M12 89h27',true)+arrow('M328 89h-27',true),`opacity="${p.appliance}"`);
   return path('M69 124Q78 43 170 41Q262 43 271 124','none','#e78c93',50)+crowns(p.crowd)+
     (compare?group(crowns(1,true),'stroke-dasharray="4 3"'):'')+
     (p.appliance>.1?group(shield,`opacity="${p.appliance}"`):label(170,145,'앞니 배열','middle',accent));
@@ -200,12 +213,18 @@ function deepSection(p,compare) {
       path('M39 '+left+'L280 '+right,'none','#58b6ea',4.1)+
       path('M36 45 Q32 86 39 110 M112 57Q103 94 139 113','none',blue,9);
     s+=group(plate,'opacity="'+p.appliance+'"');
-    const high=Y(rimMid(6.8)-rimHalf(p)),low=Y(mandibular(p,.42,6.8)[0]);
+    const {molars,incisors}=contactMap(p);
+    const contactArrow=(j,X,Y)=>{
+      const [,ny,nz]=reaction(incisors[j],p.normalMode);
+      return arrow('M'+X+' '+Y+'l'+(-22*nz)+' '+(-22*ny));
+    };
+    const high=Y(molars[1].stop[1]),low=Y(molars[1].tip[1]);
     const gap=path('M196 '+high+'h14m-7 0V'+low+'m-7 0h14','none',gold,2.25);
     s+=group(gap+path('M203 '+((high+low)/2)+'L309 90V30','none',gold,1.3)+
         label(329,20,'구치부 여유','end'), 'opacity="'+p.appliance+'"');
-    if(p.load>.01)s+=group(arrow('M'+X(u[1])+' '+top+'v-22')+
-      arrow('M'+X(l[1])+' '+bottom+'v22')+label(2,20,'전치 접촉'),'opacity="'+p.load+'"');
+    if(incisors.some(q=>bearing(p,q)))s+=group(
+      (bearing(p,incisors[0])?contactArrow(0,X(u[1]),top):'')+
+      (bearing(p,incisors[1])?contactArrow(1,X(l[1]),bottom):'')+label(2,20,'전치 접촉'),'opacity="'+p.load+'"');
     else s+=label(5,20,'교합 림');
   }else{
     const dash='stroke="'+accent+'" stroke-dasharray="3 3"';

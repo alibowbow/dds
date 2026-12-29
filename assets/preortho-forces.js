@@ -1,13 +1,15 @@
-import {lowerOutline} from './preortho-model.js?v=4';
-import {deepLandmarks,deepPose,mandibular,rimMid} from './preortho-deep.js?v=4';
-import {planeZ,rimHalf} from './preortho-appliance.js?v=4';
+import {lowerOutline,tonguePoint} from './preortho-model.js?v=5';
+import {deepLandmarks,deepPose,mandibular} from './preortho-deep.js?v=5';
+import {contactMap,bearing,edge,reaction,incisorFace} from './preortho-load.js?v=5';
+import {originPose} from './preortho-origin.js?v=5';
+import {planeZ} from './preortho-appliance.js?v=4';
 // World-space teaching annotations. Vector lengths are sized for legibility.
 // A barred end is a stop at the shield. Dashed arrows show a change of
 // posture or position, never an applied force.
 const {sin,cos,max,min,hypot}=Math;
 const colors={risk:'#d84930',contact:'#00796e',move:'#6546d8'};
 
-export function annotate(canvas,view,p,{cut,posterior,archOnly,lowerOnly,scale}) {
+export function annotate(canvas,view,p,{cut,posterior,archOnly,lowerOnly,scale,callouts=true}) {
   const pen=canvas.getContext('2d');
   const {zoom,cx,cy,az,el}=view;
   const project=([x,y,z])=>[
@@ -15,11 +17,13 @@ export function annotate(canvas,view,p,{cut,posterior,archOnly,lowerOnly,scale})
     cy-zoom*(cos(el)*y-sin(el)*(sin(az)*x+cos(az)*(z-12)))
   ];
   const unit=min(1.19*scale,max(.69*scale,zoom/9));
+  const keys={};
   function vector(a,b,kind,alpha,stop=false) {
     if(alpha<.025)return;
     const [x,y]=project(a), [u,v]=project(b);
     const length=hypot(u-x,v-y)/unit;
     if(length<13)return; // End-on vectors would read as an arbitrary direction.
+    keys[kind==='move'?'motion':kind]=true;
     const tip=min(length*.38,11);
     pen.save();
     pen.translate(x,y);
@@ -52,63 +56,248 @@ export function annotate(canvas,view,p,{cut,posterior,archOnly,lowerOnly,scale})
       }
     }
     pen.restore();
+    return true;
   }
-  const {id,appliance:on,open,change,space,overlap,guide}=p;
-  const first=1-open, start=first*(1-change), end=change*(1-on);
-  const surface=on*p.load;
-  if(id==='deep'){
-    return deepGuides(p,{cut,posterior,lowerOnly,az,scale,project,vector,pen});
-  }
-  if(posterior){
-    const x=p.id==='cross'&&!p.revised?31:32.4;
-    for(const side of [-1,1]){
-      vector([side*40,4,planeZ],[side*(on>.28?x:28),4,planeZ],'risk',max(start,on),on>.28);
-      for(const s of [-1,1])vector([side*23.9,s*rimHalf(p),planeZ],[side*23.9,s*9,planeZ],'contact',surface);
-    }
-    vector([0,-4,planeZ],[0,4,planeZ],'move',on*(.52+.48*guide));
-    return;
-  }
-  const x=cut?-1.8:sin(az)>0?3.2:-3.2;
-  const up=(space-overlap)*.5, down=-up;
-  const upper=28.4+10.5*sin(p.tipU);
-  const lower=25.45+p.protrusion+9.4*sin(p.tipL);
-  const sides=cut?[-1]:[-1,1];
+  const {id,appliance:on,change,step,cause}=p;
+  const side=cut?-1:sin(az)<0?-1:1;
+  const lateral=cut||Math.abs(sin(az))>.64;
+  const sides=lateral?[side]:[-1,1];
   const rows=archOnly?[1]:[1,-1];
-  const at=(y,z)=>[x,y,z];
-  if(id==='overjet') {
-    vector(at(up+2,upper-4.5),at(up+2,upper+2),'risk',start);
-    if(!archOnly) {
-      vector(at(down-3,lower+6),at(down-3,lower-.5),'risk',start);
-      vector(at(-3,43),at(-3,35.6),'risk',on,true);
+  const offset=([x,y,z],a,b,c)=>[x+a,y+b,z+c];
+  const mirror=([x,y,z],s)=>[x*s,y,z];
+  const dot=(v,color)=>{
+    const [x,y]=project(v);
+    pen.save();pen.fillStyle=color;pen.strokeStyle='#fff';pen.lineWidth=1.6*scale;
+    pen.beginPath();pen.arc(x,y,3.6*scale,0,Math.PI*2);pen.fill();pen.stroke();pen.restore();
+  };
+  const segment=(a,b,color,r=1.6,dash=false)=>{
+    pen.save();
+    pen.lineCap='round';
+    if(dash)pen.setLineDash([3.5*scale,3.5*scale]);
+    for(const halo of [true,false]){
+      pen.strokeStyle=halo?'#ffffffdc':color;pen.lineWidth=scale*(r+(halo?2.75:0));
+      pen.beginPath();pen.moveTo(...project(a));pen.lineTo(...project(b));pen.stroke();
     }
-    vector(at(up+2.5,35.9),at(up+2.5,29.1),'contact',surface);
-    vector(at(up+1.8,upper+5.7),at(up+1.8,upper),'move',end);
-  } else if(id==='crowd') {
-    for(const s of sides) {
-      vector([s*33,3,14],[s*(on>0?26.8:24.7),3,14],'risk',max(start,on),on>.3);
-      vector([s*8,3,16.4],[s*11.9,3,24.6],'move',max(surface,end));
+    pen.restore();
+  };
+  const gauge=(a,b,axis,color)=>{
+    segment(a,b,color,2.2);
+    for(const t of [a,b])segment(offset(t,...axis),offset(t,...axis.map(v=>-v)),color);
+  };
+  // Labels are kept at the outer corners so the tracked point stays visible.
+  const tag=(v,text,kind,left=true,high=true)=>{
+    if(!callouts||!pen.roundRect)return;
+    const [u,w]=project(v),x=u/scale,y=w/scale,W=canvas.width/scale,H=canvas.height/scale;
+    if(x<0||x>W||y<0||y>H||H<148)return;
+    const color=colors[kind]||kind;
+    pen.save();pen.scale(scale,scale);
+    const font=W<380?11:W<560?12:13;
+    pen.font='bold '+font+'px system-ui, "Noto Sans CJK KR", sans-serif';
+    const width=pen.measureText(text).width+16,h=font+11;
+    const l=left?.032*W:W*.968-width,t=high?max(5,H*.046):H-max(5,H*.046)-h;
+    const k=max(l+6,min(l+width-6,x)),b=t+h/2;
+    pen.lineCap='round';pen.lineJoin='round';
+    for(const halo of [true,false]){
+      pen.strokeStyle=halo?'#ffffffdd':color;pen.lineWidth=halo?3.3:1.3;
+      pen.beginPath();pen.moveTo(k,b);
+      pen.lineTo(k+(x-k)*.6,b+(y-b)*.28);pen.lineTo(x,y);pen.stroke();
     }
-  } else if(id==='open') {
-    vector(at(0,20.4),at(0,28.7),'risk',start);
-    if(cut)vector(at(.1,15),at(.1,21),'risk',on,true);
-    const molarSides=(!cut&&Math.abs(cos(az))<.17)?[Math.sign(sin(az))]:sides;
-    for(const side of molarSides)for(const s of rows) {
-      vector([side*21.3,s*2,6.3],[side*21.3,s*8.6,6.3],'contact',surface);
+    pen.fillStyle='rgba(255,255,255,.96)';pen.lineWidth=.85;
+    pen.beginPath();pen.roundRect(l,t,width,h,7);pen.fill();pen.stroke();
+    pen.textBaseline='middle';pen.fillStyle='#16344a';pen.fillText(text,l+8,b+.55);
+    pen.restore();dot(v,color);
+  };
+  const u=()=>edge(p,1,side),l=()=>edge(p,-1,side);
+  const tongue=tonguePoint(p);
+  const gapColor='#ae5d07',blue='#135ea2';
+  function lipTrap(){
+    const a=incisorFace(p,1,side), b=incisorFace(p,-1,side);
+    vector(a,offset(a,0,0,6),'risk',p.lipTrap);
+    if(!archOnly)vector(b,offset(b,0,0,-6),'risk',p.lipTrap);
+    if(lateral&&p.lipTrap>.5){
+      tag(a,'윗니 · 입술 쪽','risk');
+      tag(b,'아랫니 · 혀 쪽','risk',false,false);
     }
-    if(cut)vector(at(-1.55,16.5),at(5.35,18.8),'move',on);
-    for(const s of rows)vector(at(s*6.5,s===1?29:26),at(s*.55,s===1?29:26),'move',end);
-  } else {
-    if(!archOnly) {
-      vector(at(-4,lower-7.2),at(-4,lower+.6),'risk',start);
-      vector(at(-9,32.4),at(-9,26),'move',open*(1-guide));
-      vector(at(down-2.5,32.4),at(down-2.5,25.2),'contact',surface);
-      vector(at(down-4.1,lower+6.3),at(down-4.1,lower),'move',end);
-    }
-    if(!p.revised)vector(at(4,41.2),at(4,35.9),'risk',on,true);
-    vector(at(up+2.45,23.2),at(up+2.45,30.3),'contact',surface);
-    vector(at(up+4,upper-6.3),at(up+4,upper),'move',end);
   }
-  if(cut&&id!=='open') vector(at(-2.6,14.9),at(5.6,18.3),'move',on);
+  function opening(){
+    if(archOnly||posterior)return;
+    const a=u(),b=l(),z=max(a[2],b[2])+3;
+    gauge([side*4,a[1],z],[side*4,b[1],z],lateral?[0,0,1]:[1,0,0],colors.move);
+    keys.height='전치 간격';
+    if(lateral&&cut){
+      tag(tongue,p.tongueFront>.5?'혀끝 개입':'혀끝 위치','move',false,false);
+      if(p.tongueFront>.12)vector(offset(tongue,0,0,-7),tongue,'move',p.tongueFront);
+    }
+  }
+  if(cause){
+    if(posterior){
+      if(['open','cross','deep'].includes(id)){
+        for(const s of sides){
+          const q=edge(p,-1,s,4);
+          if(p.posterior>.04)vector(offset(q,0,-6,0),q,'move',1);
+          else dot(q,blue);
+        }
+        tag(edge(p,-1,1,4),p.posterior>.04?'다무는 방향':'구치 맞물림',p.posterior>.04?'move':blue,false,false);
+      }
+      return keys;
+    }
+    if(id==='overjet'){
+      lipTrap();
+      if(cut&&p.lipTrap<.48)tag(u(),'윗앞니 위치',blue);
+    }else if(id==='crowd'){
+      for(const s of sides){
+        const q=edge(p,1,s,1);
+        // Project the eruption path only where crown height is visible.
+        if(!archOnly)vector(offset(q,0,5,1.2),q,'move',.9);
+        else dot(q,colors.move);
+        if(s===sides[0])tag(q,'측절치 맹출','move',true,!archOnly);
+      }
+    }else if(id==='deep'){
+      if(step<1.94){
+        const q=l();
+        vector(offset(q,0,-6,0),q,'move',1);
+        tag(q,'전치 맹출','move',true,false);
+      }else if(!cut&&step<2.9){
+        const q=edge(p,-1,side,4);
+        vector(offset(q,0,-6,-1),q,'move',1);
+        tag(q,'하악 폐구','move',false,false);
+      }
+      if(step>1.45)Object.assign(keys,deepGuides(p,{cut,posterior,lowerOnly,az,scale,project,vector,pen}));
+    }else if(id==='open'){
+      opening();
+      if(!cut&&step<.99)for(const s of sides){
+        const q=edge(p,-1,s,4);
+        vector(offset(q,0,-6,0),q,'move',1);
+      }
+    }else if(!archOnly){
+      const q=l();
+      if(step<.92){
+        vector(offset(q,0,-6,0),q,'move',1);
+        tag(q,'유도 폐구','move',true,false);
+      }else if(step<1.36){
+        const a=u();
+        const point=[q[0],(a[1]+q[1])/2,(a[2]+q[2])/2];
+        dot(point,colors.risk);tag(point,'전치 걸림','risk');keys.risk='전치 간섭';
+      }else{
+        if(lateral){
+          const first=edge(originPose('cross',1),-1,side);
+          const from=offset(first,0,-8,0),to=offset(q,0,-8,0);
+          segment(from,to,'#536780',1.5,true);
+          dot(from,'#536780');dot(to,colors.move);
+        }
+        const last=offset(q,0,-4,0);
+        vector(offset(last,0,-1,-8),last,'move',1);
+        tag(q,step<2.81?'하악 전방 활주':'역피개','move',true,false);
+      }
+    }
+    return keys;
+  }
+  if(id==='deep'&&!on)return deepGuides(p,{cut,posterior,lowerOnly,az,scale,project,vector,pen});
+  if(lowerOnly)return deepGuides(p,{cut,posterior,lowerOnly,az,scale,project,vector,pen});
+  if(on<.12){
+    if(!posterior){
+      if(id==='overjet'&&p.lipTrap>.01)lipTrap();
+      if(id==='open'&&p.open<.16&&change<.1)opening();
+      if(id==='cross'&&step<.74&&!archOnly){
+        const at=offset(l(),0,-3.2,0);
+        vector(offset(at,0,0,-6),at,'move',1-p.open);
+        if(lateral&&step<.42)tag(l(),'기능성 전방 변위','move',true,false);
+      }
+      if(change>.01){
+        if(id==='crowd')for(const s of sides){
+          const a=edge(p,1,s,1);vector(offset(a,-s*2,0,-6),a,'move',change);
+        }
+        if(id==='open')for(const sign of rows){
+          const a=edge(p,sign,side);vector(offset(a,0,sign*5,0),a,'move',change);
+        }
+        if(id==='cross'||id==='overjet'){
+          const a=offset(u(),0,2,0);
+          vector(offset(a,0,0,id==='cross'?-6:6),a,'move',change);
+          if(id==='cross'&&!archOnly){
+            const b=offset(l(),0,-3,0);vector(offset(b,0,0,6),b,'move',change);
+          }
+        }
+      }
+    }
+    if((id==='crowd'||posterior)&&step<.65)for(const s of sides){
+      const a=edge(p,1,s,4);
+      vector([s*36,4,a[2]],[s*29,4,a[2]],'risk',1-p.open);
+    }
+    return keys;
+  }
+  function showReaction(a,site,s){
+    const [nx,ny,nz]=reaction(site,p.normalMode);
+    if(p.normalMode){
+      const tangent=posterior?[s*ny,-nx,0]:[0,nz,-ny];
+      const q=tangent.map(n=>n*1.8);
+      segment(offset(a,...q),offset(a,...q.map(n=>-n)),'#113f6d',1.8);
+    }
+    const visible=vector(a,offset(a,6.6*s*nx,6.6*ny,6.6*nz),'contact',p.load);
+    if(visible){
+      dot(a,colors.contact);
+      keys.contact=p.normalMode?'단면 법선':'반력 성분';
+    }
+    return visible;
+  }
+  const map=contactMap(p);
+  const {molars,incisors}=map;
+  // Cheek pressure terminates at the outer surface. Horizontal clearance
+  // is measured to the *inner* shield, separately from the vertical gap.
+  if(posterior||!lateral||id==='crowd'){
+    for(const s of sides){
+      const a=mirror(map.cheek,s);
+      vector(offset(a,7.35*s,0,0),a,'risk',on,true);
+      if(posterior&&on>.85){
+        const {outer,height,inside}=molars[0];
+        if(Number.isFinite(inside)&&inside-outer>.6){
+          const b=[outer*s,height,planeZ],c=[inside*s,height,planeZ];
+          gauge(b,c,[0,1,0],blue);
+          keys.lateral='협측 여유';
+          if(s<0)tag(b,'볼 쪽 여유',blue);
+        }
+      }
+    }
+  }
+  if(posterior||id==='open'&&!archOnly){
+    for(const s of sides)for(const dir of rows){
+      const site=molars[dir>0?0:1];
+      if(!bearing(p,site))continue;
+      const tip=mirror(site.tip,s);
+      if(!showReaction(tip,site,s))continue;
+      if(s>0&&dir<0&&posterior)tag(tip,'림 접촉 · 반력','contact',false,false);
+    }
+  }
+  if(id==='deep'&&!cut&&(lateral||posterior)&&on>.55){
+    const {tip,stop,gap}=molars[1];
+    if(gap>.43)for(const s of sides){
+      const a=mirror(tip,s),b=mirror(stop,s);
+      gauge(a,b,posterior?[1.25,0,0]:[0,0,1.25],gapColor);
+      keys.gap='수직 여유';
+      if(s===side)tag(a,'구치부 수직 여유',gapColor,false,false);
+    }
+  }
+  if(!posterior&&!archOnly&&cut){
+    vector(offset(tongue,0,-6.3,-2.4),tongue,'move',on);
+    if(on>.72)tag(tongue,p.guide>.8?'혀끝 위치':'혀끝 올리기','move',false,true);
+  }
+  if(posterior)return keys;
+  if(!archOnly&&(id==='overjet'||id==='cross'&&!p.revised||id==='deep'&&cut)){
+    const a=mirror(map.lip,side);
+    vector(offset(a,0,0,7),a,'risk',on,true);
+    if(on>.74&&lateral&&p.load<.15)tag(a,id==='cross'?'상순 압력 차단':'하순 압력 차단','risk',true,id==='cross');
+  }
+  for(const [i,site] of incisors.entries()){
+    if(i===1&&archOnly||!bearing(p,site))continue;
+    const a=mirror(site.tip,side);
+    if(showReaction(a,site,side)){
+      if(lateral&&on>.9){
+        const name=p.normalMode?(i?'하악 접촉면':'상악 접촉면'):id==='deep'?(i?'하악 전치 반력':'상악 전치 반력'):
+          i?'아랫니 · 혀 쪽':site.dir===1?'윗니 · 입술 쪽':'윗니 · 구개 쪽';
+        tag(a,name,'contact',true,!i);
+      }
+    }
+  }
+  return keys;
 }
 
 // Leader anchors are in the mould's coordinates. Hide them during free
@@ -189,7 +378,6 @@ function deepGuides(p,{cut,posterior,lowerOnly,az,scale,project,vector,pen}) {
   const sides=side||cut?[sign]:[-1,1];
   const point=(x,pair)=>[x,pair[0],pair[1]];
   const local=(x,y,z)=>lowerOnly?[x,y,z]:point(x,mandibular(p,y,z));
-  const edge=point(sign*2.9,lower),top=point(sign*4.4,upper);
   const mark=(points,color,dotted=false,r=1.85)=>{
     pen.save();
     pen.lineJoin=pen.lineCap='round';
@@ -206,11 +394,6 @@ function deepGuides(p,{cut,posterior,lowerOnly,az,scale,project,vector,pen}) {
     }
     pen.restore();
   };
-  const dot=(v,color)=>{
-    const [x,y]=project(v);
-    pen.save();pen.fillStyle=color;pen.strokeStyle='white';pen.lineWidth=1.6*scale;
-    pen.beginPath();pen.arc(x,y,3.4*scale,0,2*Math.PI);pen.fill();pen.stroke();pen.restore();
-  };
   if(lowerOnly&&side) {
     // The true incisal and cusp positions remain visible when the jaw
     // rotates in the other views. Only relative dental changes move here.
@@ -224,38 +407,6 @@ function deepGuides(p,{cut,posterior,lowerOnly,az,scale,project,vector,pen}) {
     mark([[x,upper[0],z],[x,lower[0],z]],colors.move);
     for(const y of [lower[0],upper[0]])mark(
       side?[[x,y,z-1],[x,y,z+1]]:[[x-1,y,z],[x+1,y,z]],colors.move);
-  }
-  if(!lowerOnly&&p.appliance>.2) {
-    if(!posterior){
-      if(p.load>.12){
-        keys.contact=true;
-        vector(top,[top[0],upper[0]+5.8,upper[1]-1],'contact',p.load);
-        vector(edge,[edge[0],edge[1]-5.8,edge[2]-.9],'contact',p.load);
-        dot(top,colors.contact);dot(edge,colors.contact);
-      }
-      if(cut){
-        keys.motion='혀 유도';
-        vector([0,-4,14],[0,2,18],'move',p.appliance);
-      }
-      if(!side&&!cut){
-        keys.risk=true;
-        for(const s of sides)vector([s*35,3,14],[s*29,3,14],'risk',p.appliance,true);
-      }
-    }else{
-      keys.risk=true;keys.motion='혀 유도';
-      for(const s of sides)vector([s*40,2,planeZ],[s*32,2,planeZ],'risk',p.appliance,true);
-      vector([0,-6,planeZ],[0,1.8,planeZ],'move',p.appliance);
-    }
-    // Only mark the segment where the lower molar is clear of the rim.
-    if(!cut&&(side||posterior))for(const s of sides){
-      const x=s*22,z=planeZ,a=rimMid(z)-rimHalf(p),b=mandibular(p,.42,z)[0];
-      if(a-b>.43){
-        keys.gap=true;
-        mark([[x,b,z],[x,a,z]],'#a95c09',false,2.2);
-        for(const y of [a,b])mark(posterior?[[x-1.4,y,z],[x+1.4,y,z]]:
-          [[x,y,z-1.6],[x,y,z+1.6]],'#a95c09');
-      }
-    }
   }
   if(p.change<=.01)return keys;
   if(p.growth>0&&!cut){

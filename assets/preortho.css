@@ -393,3 +393,50 @@ body.expanded{overflow:hidden}
   .workspace .views{padding-block:7px 10px}
   .workspace .player{padding-block:9px}
 }
+
+/* In the teaching view, jumps are scoped to the selected case. */
+#targets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:9px}
+#targets button,#to-treatment{padding:0 3px;min-height:38px;border:1px solid var(--line);border-radius:9px;font-size:.82rem;font-weight:690;color:var(--ink-2);white-space:nowrap}
+#targets button:hover,#targets button[aria-pressed=true],#to-treatment{background:var(--brand-soft);color:var(--brand-strong);border-color:var(--brand)}
+#targets button[aria-pressed=true]{font-weight:800}
+#to-treatment{margin-top:9px;width:100%;font-size:.91rem}
+#origin-notes div{grid-template-columns:80px 1fr}
+.diagram-heading{gap:6px;flex-wrap:wrap}
+#lateral-key{--mark:#135ea2}
+#lateral-key::before{transform:rotate(90deg)}
+.legend{gap:clamp(8px,1.4vw,22px);flex-wrap:wrap;row-gap:4px}
+.demo.cause .timeline{--label:25%}
+.demo.cause .stages button{white-space:nowrap;padding:0 1px}
+@media(max-width:540px){
+  #series{display:none}
+  .switchbar>.choices:first-child{flex:1}
+  .switchbar>.choices:first-child button{flex:auto;white-space:nowrap}
+  #versions{margin-left:auto}
+  .legend span{gap:3px}
+  .legend{font-size:.74rem;gap:7px}
+  .demo.cause .stages button{font-size:.8rem}
+}
+@media(max-width:369px){
+  .demo.cause .stages button{font-size:.72rem}
+  #targets{gap:3px}
+  #targets button{font-size:.76rem}
+  .legend{font-size:.67rem}
+}
+@media(max-height:540px) and (orientation:landscape){
+  #wide-view .choices button{font-size:.71rem;min-height:32px;padding-inline:4px}
+  #wide-view .choices{max-width:100%;flex-wrap:wrap}
+  #wide-view #series{display:none}
+}
+
+#normal-mode{display:flex;align-items:center;gap:5px;margin-top:8px;padding-top:7px;border-top:1px solid var(--line)}
+#normal-mode span{font-size:.82rem;font-weight:670;color:var(--ink-2);margin-right:auto}
+#normal-mode button{border-radius:8px;font-size:.82rem;font-weight:660;padding-inline:10px;min-height:34px;color:var(--ink-2)}
+#normal-mode [aria-pressed=true]{color:var(--brand-strong);background:var(--brand-soft);font-weight:780}
+#normal-mode button:hover{background:var(--surface-3)}
+@media(max-width:360px){#normal-mode button{padding-inline:6px}}
+
+@media(max-width:620px){
+  #targets{order:-3;margin-block:0 8px}
+  #normal-mode{order:-2;margin-block:0 8px}
+  #to-treatment{order:-1;margin:0 0 11px}
+}

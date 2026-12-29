@@ -1,9 +1,11 @@
-import {deepPaths} from './preortho-deep.js?v=4';
-import {pose,buildScene} from './preortho-model.js?v=4';
+import {origins,originPose} from './preortho-origin.js?v=5';
+import {contactMap,bearing} from './preortho-load.js?v=5';
+import {deepPaths} from './preortho-deep.js?v=5';
+import {pose,buildScene} from './preortho-model.js?v=5';
 import {family,applianceParts} from './preortho-appliance.js?v=4';
 import {camera,renderer,detailCamera} from './preortho-render.js?v=4.1';
-import {annotate,labelParts} from './preortho-forces.js?v=4';
-import {section,deviceSection} from './preortho-section.js?v=4';
+import {annotate,labelParts} from './preortho-forces.js?v=5';
+import {section,deviceSection} from './preortho-section.js?v=5';
 
 const examples = {
   overjet: {
@@ -31,7 +33,7 @@ const examples = {
     steps:[
       '상악을 아래에서 본 모습입니다. 양쪽 두 번째 앞니가 치열 안쪽으로 들어와 있습니다.',
       '파란색 바깥벽이 볼과 치열 사이에 놓입니다.',
-      '양옆에서 들어오는 볼의 압력이 차폐벽에 닿습니다. 점선은 측절치의 배열 방향 예시입니다.',
+      '양옆에서 들어오는 볼의 압력이 차폐벽에 닿습니다. 볼 쪽 여유와 림 접촉은 ‘구치 단면’에서 확인하세요.',
       '배열에 필요한 공간이 있을 때 앞니의 겹침과 회전이 줄어든 예입니다.'
     ]
   },
@@ -196,7 +198,14 @@ const stages=steps.slice(0,4).map(b=>b.textContent);
 const deepStages=['처음','장착','림 접촉','제거 직후','변화 예시'];
 const mechanisms=buttons('mechanism');
 let mechanism='combined',lowerOnly=false;
-const deepMode=()=>id==='deep'&&!solo;
+let cause=false,lesson='',normalMode=false;
+const deepMode=()=>id==='deep'&&!solo&&!cause;
+const scenePose=t=>{
+  const p=cause?originPose(id,t,revised):pose(id,t,revised,mechanism);
+  p.normalMode=normalMode&&lesson==='load';
+  return p;
+};
+const targets=buttons('target');
 const endStep=()=>deepMode()?4:3;
 let id='overjet', example=examples[id], selectedI=id;
 let labels=true,manualView=false,free=false,holdUntil=0;
@@ -222,13 +231,46 @@ function updateButton() {
   path.classList.toggle('replay',key==='replay');
 }
 
+// Material load, muscular pressure and post-removal movement are
+// different events. Select a time and a plane that actually show each.
+function targetPose(name){
+  switch(name){
+    case 'shield':return [1,id==='overjet'||id==='cross'&&!revised?'cut':'molar'];
+    case 'load':return [2,id==='deep'?'side':id==='open'||id==='crowd'?'molar':'cut'];
+    case 'tongue':return [2,'cut'];
+    case 'result':return [endStep(),id==='crowd'?'arch':id==='open'?'cut':'side'];
+  }
+}
+function teachingPoint(name){
+  if(name==='shield'){
+    if(id==='overjet')return '아랫입술이 범퍼 바깥으로 빠집니다. 빨간 화살표 끝의 막대는 아랫입술이 안쪽으로 미는 압력을 받는 지점입니다.';
+    if(id==='cross'&&!revised)return '기존형의 상순 범퍼가 윗입술 압력을 받습니다. 일본 신형으로 바꾸면 윗입술 앞 범퍼가 사라집니다.';
+    return (id==='cross'?'일본 신형에서는 상순 범퍼가 없어졌습니다. ':'')+'볼의 압력을 바깥 범퍼가 받습니다. 파란 가로 눈금은 치열과 협측 범퍼 사이의 여유입니다.';
+  }
+  if(name==='tongue')return example.posture||'혀를 받침에 얹고 혀끝을 윗앞니 뒤쪽으로 올립니다. 입술은 범퍼 바깥에서 가볍게 모읍니다.';
+  if(name==='load'&&normalMode)return ({
+    cross:'짧은 남색 선은 비드와 하악 벽의 접선입니다. 마찰을 무시하면 반력은 이 선에 수직입니다. 모형에서는 비드의 볼록한 면에 닿아 순측과 위쪽 성분이 함께 보입니다.',
+    overjet:'짧은 남색 선은 바깥 유도면의 접선입니다. 마찰을 무시하면 반력은 이 선에 수직이며 이 예에서는 대부분 구개 쪽으로 향합니다.',
+    open:'구치 단면의 짧은 남색 선은 림의 접선입니다. 마찰을 무시하면 반력은 이 선에 거의 수직으로 위아래 구치를 향합니다. 장기간의 함입량은 알 수 없습니다.',
+    crowd:'남색 선은 교합 림의 접선입니다. 마찰을 무시한 반력은 이 선에 수직입니다. 협측 범퍼와 치관 사이에 여유가 있어 옆으로 미는 힘은 표시하지 않습니다.',
+    deep:'거의 수평인 전치부 림에서 마찰을 무시하면 반력은 거의 수직입니다. 주황색 간격이 남은 하악 구치에는 반력이 없습니다. 남색 선은 접선입니다.'
+  })[id];
+  if(name==='load')return ({
+    overjet:'윗앞니의 입술 쪽 치관이 바깥 유도면에 닿습니다. 청록색 점에서 구개 쪽으로 작용할 수 있는 힘을 보세요.',
+    crowd:'구치가 림을 물면 위아래로 반력을 받습니다. 양옆의 파란 여유 공간은 볼의 압력이 줄어드는 부분입니다. 측절치의 확장력을 뜻하지 않습니다.',
+    open:'두꺼운 구치부 림을 물면 윗어금니는 위로, 아랫어금니는 아래로 반력을 받습니다. 관통창이 있는 앞니 쪽에는 교합판 접촉을 표시하지 않습니다.',
+    deep:'앞니가 먼저 닿아 림이 닫힘을 막습니다. 주황색 눈금만큼 떨어진 아래 어금니에는 접촉 반력이 없습니다. 전치 반력만으로 함입을 판단할 수 없습니다.',
+    cross:'구개측 비드에 닿은 윗앞니는 입술 쪽, 아래쪽 벽에 닿은 아랫앞니는 혀 쪽으로 힘을 받는 예입니다. 앞니가 걸려 하악이 앞으로 미끄러지는 경로도 달라집니다.'
+  })[id];
+}
 function updateText() {
   const deep=deepMode(),last=endStep();
-  const p=pose(id,comparing?last:step,revised,mechanism);
+  const p=scenePose(comparing?last:step);
   const stage=deep&&p.step>=3.04?4:Math.round(p.step);
-  const stageName=(deep?deepStages:stages)[stage];
+  const stageName=(cause?origins[id].stages:deep?deepStages:stages)[stage];
+  const molarLoad=!solo&&posterior&&p.load>.02&&contactMap(p).molars.every(site=>bearing(p,site));
   const phase=deep?[.14,.94,1.89,2.11,2.95,3.04].filter(t=>p.step>=t).length:0;
-  const key=[stage,solo,comparing,selectedView,mechanism,phase,p.appliance>.12,p.load>.2,step>=1.51&&step<1.85,step>=2.16&&step<2.9,step>=2.9].join('/');
+  const key=[id,cause,lesson,normalMode,molarLoad,stage,solo,comparing,selectedView,mechanism,phase,p.appliance>.12,p.load>.2,step>=1.51&&step<1.85,step>=2.16&&step<2.9,step>=2.9].join('/');
   if(activeStage!==key) {
     activeStage=key;
     const [headline,note]=describe(p,selectedView);
@@ -236,7 +278,12 @@ function updateText() {
     const showContact=!comparing&&posterior&&p.appliance>.12;
     const info=form[family(p)];
     let words='';
-    if(deep){
+    if(cause){
+      const origin=origins[id];
+      words=origin.text[stage];
+      $('focus').textContent=origin.title;
+      $('plane').textContent=origin.plane;
+    }else if(deep){
       const detail=deepInfo[mechanism];
       words=deepCaption(p,detail,selectedView,comparing);
       $('focus').textContent=phase===6?detail.title:phase===5?'제거 직후':phase===3?'전치 선접촉':'수직피개';
@@ -247,13 +294,20 @@ function updateText() {
       if(step>=2.16&&step<2.9)words='장치를 뺀 뒤 다시 물어 보는 과정입니다. 전치 변화는 시간이 지난 뒤 가능한 예시를 압축해 보여 줍니다.';
       if(posterior&&step<.77)words='양쪽 바깥의 붉은 조직은 볼입니다. 볼은 어금니를 안쪽으로 누르고, 혀는 치열 안쪽에 놓입니다.';
       if(posterior&&step>=2.9)words='장치를 뺀 상태에서 어금니가 다시 맞물립니다. 전치부 변화는 혀·입술 단면에서 확인하세요.';
-      if(showContact)words=p.load>.2?(id==='open'?'두꺼운 구치부 림이 힘을 받습니다. ':'')+'림을 물면 윗어금니는 위로, 아랫어금니는 아래로 반력을 받습니다.':'볼이 안쪽으로 미는 압력을 바깥 범퍼가 받습니다. 혀는 양쪽 설측 벽 사이에서 받침 위에 놓입니다.';
+      if(showContact)words=molarLoad?(id==='open'?'두꺼운 구치부 림이 힘을 받습니다. ':'')+'림을 물면 윗어금니는 위로, 아랫어금니는 아래로 반력을 받습니다.':'볼이 안쪽으로 미는 압력을 바깥 범퍼가 받습니다. 혀는 양쪽 설측 벽 사이에서 받침 위에 놓입니다.';
       if(comparing)words=(wide.open?'처음과 변화 예시를 같은 시점에서 비교합니다. ':'설명 그림의 점선은 처음 위치입니다. ')+example.steps[3];
       if(solo)words=note;
       $('focus').textContent=solo?headline:showContact?'어금니 접촉':example.focus;
       $('plane').textContent=solo||showContact?(back?'구치 단면 · 왼쪽이 볼 쪽':'앞니 단면 · 왼쪽이 입술 쪽'):
         id==='crowd'?'상악 교합면':'앞니 단면 · 왼쪽이 입술 쪽';
     }
+    if(lesson&&lesson!=='result'){
+      words=teachingPoint(lesson);
+      $('focus').textContent=lesson==='shield'?'압력이 닿는 곳':lesson==='tongue'?'혀와 입술의 위치':normalMode?'접촉면 법선':'접촉 반력';
+    }
+    select(targets,lesson,'target');
+    $('normal-mode').hidden=lesson!=='load';
+    select(buttons('normal'),Number(normalMode),'normal');
     $('caption').textContent=words;
     $('live-caption').textContent=comparing&&!deep?'처음과 변화 예시를 같은 시점에서 비교합니다. '+example.steps[3]:words;
     $('feature').textContent=info.size;
@@ -279,8 +333,8 @@ function render() {
     Math.min(2.6,limit/rect.width,1470/rect.height);
   const w=Math.round(rect.width*density),h=Math.round(rect.height*density);
   const value=solo?2:comparing?endStep():step;
-  const key=[id,value,revised,solo,comparing,selectedView,roots,mechanism].join('/');
-  const p=pose(id,value,revised,mechanism);
+  const key=[id,value,revised,cause,lesson,normalMode,solo,comparing,selectedView,roots,mechanism].join('/');
+  const p=scenePose(value);
   if(sceneKey!==key) {
     if(solo){
       const focus={front:'shield',rear:'guide',top:'rim',cut:id==='cross'?'bead':'rim',molar:'rim'}[selectedView];
@@ -288,13 +342,13 @@ function render() {
     }else currentParts=buildScene(p,archOnly,cut,roots,posterior,lowerOnly);
     const worn=!solo&&!lowerOnly&&!comparing&&p.appliance>.001;
     $('density').hidden=!worn;
-    if(comparing)beforeParts=buildScene(pose(id,0,revised,mechanism),archOnly,cut,roots,posterior,lowerOnly);
+    if(comparing)beforeParts=buildScene(scenePose(0),archOnly,cut,roots,posterior,lowerOnly);
     $('section').innerHTML=solo||!deepMode()&&posterior&&p.appliance>.12?
       deviceSection(p,posterior||selectedView==='rear',!solo):section(p,comparing);
     sceneKey=key;
   }
-  const view=solo||posterior?detailCamera(w,h,yaw,pitch,currentParts,!solo&&posterior,roots,deepMode()):
-    camera(w,h,yaw,pitch,archOnly,cut,roots,deepMode(),lowerOnly);
+  const view=solo||posterior?detailCamera(w,h,yaw,pitch,currentParts,!solo&&posterior,roots,!solo&&id==='deep'):
+    camera(w,h,yaw,pitch,archOnly,cut,roots,id==='deep',lowerOnly);
   view.fast=!!fast;
   view.zoom*=magnify;
   view.cx=w*(.5+panX)+(view.cx-w*.5)*magnify;
@@ -317,7 +371,7 @@ function render() {
   }
   if(comparing)paint(initial,drawBefore,beforeParts);
   else if(!solo&&vectors){
-    const keys=annotate(teeth,view,p,{cut,posterior,archOnly,lowerOnly,scale:density});
+    const keys=annotate(teeth,view,p,{cut,posterior,archOnly,lowerOnly,scale:density,callouts:!free&&magnify===1});
     if(keys)legend(keys);
   }
 }
@@ -326,7 +380,13 @@ function redraw() {
   if(!frame)frame=requestAnimationFrame(render);
 }
 
+function clearLesson(){
+  if(!lesson)return;
+  lesson='';normalMode=false;
+  updateHash();
+}
 function compare(value) {
+  clearLesson();
   comparing=value;
   zoom(1);
   updateLayers();
@@ -347,6 +407,7 @@ function pause() {
 }
 
 function seek(value) {
+  clearLesson();
   pause();
   step=Math.min(endStep(),value);
   if(comparing)compare(false);
@@ -361,7 +422,9 @@ function advance(now) {
   const last=endStep();
   const duration=deepMode()?(step>=3?3350:2240):3170;
   const next=Math.min(last,step+Math.max(0,Math.min(now-lastTime,380))/duration);
-  if(step<2&&next>=2){
+  if(cause&&step<1&&next>=1){
+    step=1;holdUntil=now+1200;
+  }else if(step<2&&next>=2){
     step=2;holdUntil=now+1900;
   }else if(deepMode()&&step<3&&next>=3){
     step=3;holdUntil=now+1550;
@@ -393,6 +456,7 @@ function updateLayers() {
 }
 
 function setView(key) {
+  clearLesson();
   selectedView=key;
   free=false;
   [yaw,pitch]=views[key];
@@ -415,28 +479,36 @@ function drawSample(button,key) {
 
 // Show only the cues drawn for this camera and phase.
 function legend(keys){
-  for(const name of ['risk','contact','gap','height','motion']){
+  const defaults={risk:'압력·간섭',contact:'접촉 반력',height:'수직피개',gap:'수직 여유',lateral:'협측 여유',motion:'위치 변화'};
+  for(const name in defaults){
     const el=$(name+'-key'),value=keys[name];
     const hidden=!value;
     if(el.hidden!==hidden)el.hidden=hidden;
-    if(typeof value==='string'&&el.textContent!==value)el.textContent=value;
+    const title=typeof value==='string'?value:defaults[name];
+    if(el.textContent!==title)el.textContent=title;
   }
   $('height-key').classList.toggle('curve',lowerOnly);
 }
 
 function updateMechanism(){
   const deep=deepMode();
-  const names=deep?deepStages:stages;
+  const names=cause?origins[id].stages:deep?deepStages:stages;
+  demo.classList.toggle('cause',cause);
+  $('targets').hidden=solo||cause;
+  $('origin-notes').hidden=$('to-treatment').hidden=!cause;
+  if(cause)$('origin-notes').innerHTML=origins[id].notes.map(([t,d])=>'<div><dt>'+t+'</dt><dd>'+d+'</dd></div>').join('');
   demo.classList.toggle('deep',deep);
   $('deep-options').hidden=$('deep-notes').hidden=!deep;
-  $('clinical').hidden=solo||deep;
+  $('clinical').hidden=solo||deep||cause;
+  $('compare').hidden=solo||cause;
+  $('vectors').textContent=cause?'방향 표시':'힘 표시';
   $('progress').max=100*endStep();
   for(const [i,b] of steps.entries()){
     b.hidden=i>=names.length;
     if(!b.hidden)b.textContent=names[i];
   }
   if(!deep){
-    legend({risk:true,contact:true,motion:'위치 변화'});
+    legend({});
     return;
   }
   select(mechanisms,mechanism,'mechanism');
@@ -448,7 +520,8 @@ function updateMechanism(){
 
 function updateHash(){
   const name=deepMode()&&mechanism!=='combined'?'deep-'+mechanism:id;
-  const hash=(solo?'type'+example.type:name)+(id==='cross'&&revised?'-new':'');
+  const target=lesson&&!solo&&!cause?'-'+(normalMode&&lesson==='load'?'normal':lesson):'';
+  const hash=(solo?'type'+example.type:cause?'cause-'+id:name)+(id==='cross'&&revised?'-new':'')+target;
   if(location.hash.slice(1)!==hash)history.replaceState(null,'','#'+hash);
 }
 
@@ -456,6 +529,8 @@ function choose(key,keep=false) {
   if(!Object.hasOwn(examples,key))return;
   const atEnd=step===endStep(),time=keep?step:0;
   const previous=selectedView;
+  const inspectAgain=keep&&key===id&&id==='cross'&&lesson;
+  const retainNormal=normalMode;
   pause();
   id=key;
   example=examples[key];
@@ -466,8 +541,9 @@ function choose(key,keep=false) {
     principle:'더 곧게 세운 구개측 유도면과 비드가 윗앞니를 입술 쪽으로, 아래쪽 벽은 아랫앞니를 혀 쪽으로 유도합니다.'};
   const info=form[family({id,revised})];
   if(first)selectedI=key;
-  $('versions').hidden=!cross;
-  $('series').hidden=cross;
+  normalMode=false;
+  $('versions').hidden=!cross||cause;
+  $('series').hidden=cross&&!cause;
   $('series').textContent=solo?'M 사이즈 기준':'혼합치열 예시';
   $('cases').hidden=solo||!first;
   $('case-title').hidden=!solo&&first;
@@ -481,22 +557,28 @@ function choose(key,keep=false) {
   for(const b of angles){
     const v=b.dataset.view;
     b.hidden=solo?['side','angle','arch','lower'].includes(v):
-      ['whole','rear','top'].includes(v)||(v==='lower'&&!deepMode())||(v==='arch'&&deepMode());
+      ['whole','rear','top'].includes(v)||(v==='lower'&&!deepMode())||(v==='arch'&&id==='deep');
     if(v==='cut')b.textContent=solo?'앞니 단면':'혀·입술 단면';
   }
-  select(buttons('mode'),solo?'device':'simulation','mode');
+  select(buttons('mode'),solo?'device':cause?'cause':'simulation','mode');
   select(buttons('revision'),Number(revised),'revision');
   select(types,example.type,'type');
   select(cases,id,'case');
   if(cross)drawSample(types[2],'cross');
   activeStage=null;
   seek(keep&&atEnd?endStep():time);
-  setView(keep?previous:solo?(id==='open'?'top':'whole'):example.view);
+  setView(keep?previous:solo?(id==='open'?'top':'whole'):cause?origins[id].view:example.view);
+  if(inspectAgain&&!solo&&!cause){
+    inspect(inspectAgain);
+    normalMode=retainNormal;
+    updateText();
+  }
   updateHash();
 }
 
 mechanisms.forEach(b=>b.addEventListener('click',()=>{
   pause();
+  clearLesson();
   mechanism=b.dataset.mechanism;
   updateMechanism();
   activeStage=null;
@@ -511,21 +593,41 @@ mechanisms.forEach(b=>b.addEventListener('click',()=>{
   }
 }));
 
-function switchMode(device) {
-  if(solo===device)return;
+function switchMode(mode) {
+  if(solo===(mode==='device')&&cause===(mode==='cause'))return;
+  const keepPlane=solo&&mode==='simulation'&&(posterior||cut);
   const previous=selectedView;
-  solo=device;
+  solo=mode==='device';
+  cause=mode==='cause';
+  manualView=keepPlane;
   choose(id);
-  manualView=previous==='molar'||previous==='cut';
-  if(manualView)setView(previous);
+  if(keepPlane)setView(previous);
 }
-buttons('mode').forEach(b=>b.addEventListener('click',()=>switchMode(b.dataset.mode==='device')));
+buttons('mode').forEach(b=>b.addEventListener('click',()=>switchMode(b.dataset.mode)));
+function inspect(name){
+  const [at,plane]=targetPose(name);
+  vectors=true;manualView=false;normalMode=false;
+  seek(at);setView(plane);
+  lesson=name;
+  updateHash();updateLayers();updateText();
+  if(models.getBoundingClientRect().top<0)models.scrollIntoView({block:'start'});
+}
+buttons('normal').forEach(b=>b.addEventListener('click',()=>{
+  normalMode=b.dataset.normal==='1';
+  updateHash();vectors=true;
+  updateLayers();updateText();
+}));
+targets.forEach(b=>b.addEventListener('click',()=>inspect(b.dataset.target)));
+$('to-treatment').addEventListener('click',()=>{
+  switchMode('simulation');inspect('load');
+  $('play').focus({preventScroll:true});
+});
 buttons('revision').forEach(b=>b.addEventListener('click',()=>{
   revised=b.dataset.revision==='1';
   choose(id,true);
 }));
 $('watch').addEventListener('click',()=>{
-  switchMode(false);
+  switchMode('simulation');
   $('play').focus({preventScroll:true});
   $('play').click();
 });
@@ -591,6 +693,7 @@ $('progress').addEventListener('input',e=>seek(Number(e.target.value)/100));
 $('play').addEventListener('click',()=>{
   if(playing)return pause();
   if(step>=endStep()||comparing)seek(0);
+  clearLesson();
   playing=true;
   updateButton();
   lastTime=performance.now();
@@ -627,16 +730,23 @@ models.addEventListener('lostpointercapture',()=>{orbit=null;redraw()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 new ResizeObserver(redraw).observe(models);
 function readHash() {
-  const key=location.hash.slice(1);
+  let key=location.hash.slice(1);
   if(key==='main-content'&&frame!==undefined)return;
   manualView=false;
+  const jump=key.match(/-(normal|load|shield|tongue|result)$/)?.[1];
+  if(jump)key=key.slice(0,-jump.length-1);
+  cause=key.startsWith('cause-')&&Object.hasOwn(examples,key.slice(6).replace(/-new$/,''));
+  if(cause)key=key.slice(6);
   revised=key==='type3-new'||key==='cross-new';
   const part=key.startsWith('deep-')&&deepPaths.includes(key.slice(5))?key.slice(5):null;
   mechanism=part||'combined';
   const name=part?'deep':key.replace(/-new$/,'');
   solo=!Object.hasOwn(examples,name);
   choose(solo?({type2:'open',type3:'cross'}[name]||'overjet'):name);
-  if(part)seek(4);
+  if(jump&&!solo&&!cause){
+    inspect(jump==='normal'?'load':jump);
+    if(jump==='normal'){normalMode=true;updateHash();updateText()}
+  }else if(part)seek(4);
 }
 types.forEach((button,i)=>drawSample(button,['overjet','open','cross'][i]));
 window.addEventListener('hashchange',readHash);

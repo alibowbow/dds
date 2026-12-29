@@ -11,7 +11,7 @@
 | 🏠 **메인 허브** | `index.html` | 빠른 진입, 분야 필터, 통합 검색을 제공하는 임상 노트 허브 |
 | 💊 **치과 약물·처방 가이드** | `drug-guide.html` | 술식·상황별 처방 프로토콜, 약물 카탈로그, 알레르기 대체, 소아 용량, 응급·구강내과 복약지도 |
 | 🦴 **MRONJ 임상권고안 2025** | `mronj.html` | 약물관련 악골괴사의 진단·위험요인·예방/휴약·병기·보존/수술·재발·의사결정 |
-| 🦷 **프리올소 (PreOrtho)** | `preortho.html` | 성장기 교정장치 Type I·II·III의 적응증과 원리, 5가지 예시의 단계별 3D 시뮬레이션 |
+| 🦷 **프리올소 (PreOrtho)** | `preortho.html` | 혼합치열기 5개 증례의 원인과 Type I·II·III의 구조, 접촉 반력 및 자세 변화 시뮬레이션 |
 | 🫦 **교합학 (Occlusion)** | `occlusion.html` | CR/MIP·하악운동·교합 양식·교합기·임플란트 교합·TMD·스플린트·교합조정 |
 | 🦷 **측두하악장애와 저작근장애** | `tmd-mmd.html` | DC/TMD 기반 감별, 자가관리·약물·교합장치·운동·물리치료·주사·관절 술식 |
 | 🦷 **임플란트 주위질환 · 합병증** | `peri-implant.html` | **텍스트 중심 임상 핸드북**. 건강·점막염·주위염 진단, 기준 탐침·방사선, 감별진단, 위험요인, 예방, 비수술·수술 치료, 보철·기계적 합병증, SPIC 유지관리, 차팅 템플릿 |
@@ -26,6 +26,9 @@
 
 ## 프리올소 시뮬레이션
 
+- Node.js 24에서 `node --test tests/preortho.mjs`로 시작·종료 자세, 접촉 방향, 장치 제거와 과개교합의 이동 경로를 검사할 수 있습니다.
+- `부정교합 원인`은 [아랫입술 끼임](preortho.html#cause-overjet), [전치 맹출과 폐구](preortho.html#cause-deep), [측절치 맹출 공간](preortho.html#cause-crowd), [구치 접촉과 혀 위치](preortho.html#cause-open), [전치 간섭과 전방 활주](preortho.html#cause-cross)를 보여 줍니다. 각 마지막 장면에서 해당 교정 과정의 시작 교합으로 이어집니다.
+- `교정 과정`의 [압력 차단](preortho.html#overjet-shield)·[접촉 반력](preortho.html#deep-load)·[혀와 입술](preortho.html#open-tongue)·[치아 변화](preortho.html#crowd-result) 버튼으로 단계와 시점을 함께 바꿉니다. `접촉 반력`을 누르면 주요 성분과 [모형 단면의 법선 방향](preortho.html#cross-new-normal)을 전환할 수 있습니다. 후자는 접촉부 마찰을 무시하는 예시입니다. 대표 치관 표면과 장치 단면의 근접 여부 및 물림 단계로 반력 표시를 결정합니다. 파란 가로 눈금은 협측 여유, 주황 세로 눈금은 장치와 하악 구치 사이의 간격입니다. 접촉 허용 오차는 화면의 모형 좌표계에서만 의미가 있습니다. 재료 변형, 생체 조직 반응이나 환자의 치료 결과를 계산하지 않습니다.
 - `장치 구조`에서 [Type I](preortho.html#type1)의 닫힌 전치 교합판, [Type II](preortho.html#type2)의 관통창과 두꺼운 구치부 림, [Type III 기존형](preortho.html#type3)과 [일본 신형](preortho.html#type3-new)의 상순 범퍼·비드를 비교합니다. 국내 공식 M 사이즈 사진과 2026년 일본 변경 안내를 바탕으로 한 교육용 근사 형상입니다.
 - `구치 단면`에서 볼·협측 범퍼·어금니·교합 림·설측 벽·혀를 확인합니다. 이 시점에서 교정 과정을 재생하면 같은 단면에서 차폐와 접촉 방향이 표시됩니다.
 - Type I에서 [돌출](preortho.html#overjet)·[과개교합](preortho.html#deep)·[총생](preortho.html#crowd), Type II에서 [개방교합](preortho.html#open), Type III에서 [반대교합](preortho.html#cross)을 선택합니다.
