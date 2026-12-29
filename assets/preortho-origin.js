@@ -1,5 +1,5 @@
-import {pose} from './preortho-model.js?v=5';
-import {deepOrigin} from './preortho-deep.js?v=5';
+import {pose} from './preortho-model.js?v=6';
+import {deepOrigin} from './preortho-deep.js?v=6';
 
 const ramp=(x,a,b)=>{
   const t=Math.max(0,Math.min(1,(x-a)/(b-a)));

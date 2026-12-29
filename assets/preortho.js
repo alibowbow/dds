@@ -1,11 +1,11 @@
-import {origins,originPose} from './preortho-origin.js?v=5';
-import {contactMap,bearing} from './preortho-load.js?v=5';
-import {deepPaths} from './preortho-deep.js?v=5';
-import {pose,buildScene} from './preortho-model.js?v=5';
-import {family,applianceParts} from './preortho-appliance.js?v=4';
-import {camera,renderer,detailCamera} from './preortho-render.js?v=4.1';
-import {annotate,labelParts} from './preortho-forces.js?v=5';
-import {section,deviceSection} from './preortho-section.js?v=5';
+import {origins,originPose} from './preortho-origin.js?v=6';
+import {contactMap,bearing} from './preortho-load.js?v=6';
+import {deepPaths} from './preortho-deep.js?v=6';
+import {pose,buildScene} from './preortho-model.js?v=6';
+import {family,applianceParts} from './preortho-appliance.js?v=6';
+import {camera,renderer,detailCamera} from './preortho-render.js?v=6';
+import {annotate,labelParts} from './preortho-forces.js?v=6';
+import {section,deviceSection} from './preortho-section.js?v=6';
 
 const examples = {
   overjet: {
@@ -327,10 +327,10 @@ function render() {
   const rect=teeth.getBoundingClientRect();
   if(!rect.width||!rect.height)return;
   const hardware=teeth.dataset.engine==='webgl2';
-  const limit=wide.open?2020:1376;
+  const limit=wide.open?2460:1640;
   const density=fast?(hardware?Math.min(1.62,1000/rect.width,820/rect.height):
     Math.min(1.23,646/rect.width,486/rect.height)):
-    Math.min(2.6,limit/rect.width,1470/rect.height);
+    Math.min(3,limit/rect.width,1670/rect.height);
   const w=Math.round(rect.width*density),h=Math.round(rect.height*density);
   const value=solo?2:comparing?endStep():step;
   const key=[id,value,revised,cause,lesson,normalMode,solo,comparing,selectedView,roots,mechanism].join('/');
@@ -436,15 +436,22 @@ function advance(now) {
   else animation=requestAnimationFrame(advance);
 }
 
-function zoom(z) {
-  magnify=Math.max(1,Math.min(2.5,z));
+const maxZoom=4;
+function zoom(z,x=0,y=0) {
+  const previous=magnify;
+  magnify=Math.max(1,Math.min(maxZoom,z));
+  // Use panel coordinates in both canvases, including stacked comparison.
+  // Re-centre the picked landmark where the viewport permits it.
+  const limit=(magnify-1)/2;
+  const adjust=v=>Math.max(-limit,Math.min(limit,v*magnify/previous));
+  panX=adjust(panX-x);
+  panY=adjust(panY-y);
   $('size').textContent=Math.round(magnify*100)+'%';
   $('smaller').disabled=magnify===1;
-  $('larger').disabled=magnify===2.5;
+  $('larger').disabled=magnify===maxZoom;
   $('gesture').textContent=magnify===1?'드래그로 회전':'드래그로 이동';
   models.classList.toggle('enlarged',magnify>1);
   $('labels').setAttribute('aria-pressed',String(labels&&!free&&magnify===1));
-  panX=panY=0;
   redraw();
 }
 function updateLayers() {
@@ -668,6 +675,11 @@ function resizePanel(open) {
 }
 expand.addEventListener('click',()=>wide.open?wide.close():resizePanel(true));
 wide.addEventListener('close',()=>resizePanel(false));
+$('studio').addEventListener('click',()=>{
+  const on=models.classList.toggle('studio');
+  $('studio').setAttribute('aria-pressed',String(on));
+  $('studio').title=on?'밝은 배경으로 전환':'어두운 배경으로 전환';
+});
 $('size').addEventListener('click',()=>zoom(1));
 $('larger').addEventListener('click',()=>zoom(magnify+.25));
 $('smaller').addEventListener('click',()=>zoom(magnify-.25));
@@ -700,13 +712,33 @@ $('play').addEventListener('click',()=>{
   animation=requestAnimationFrame(advance);
 });
 
+let lastTap=null;
+models.addEventListener('pointerup',e=>{
+  if(!e.isPrimary||!orbit||orbit.moved||performance.now()-orbit.time>400){
+    lastTap=null;
+    return;
+  }
+  const {clientX:x,clientY:y}=e;
+  const panel=(comparing?[initial,teeth]:[teeth]).map(c=>c.getBoundingClientRect())
+    .find(r=>x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom);
+  if(!panel){lastTap=null;return}
+  const now=performance.now();
+  if(lastTap&&now-lastTap.time<355&&Math.hypot(x-lastTap.x,y-lastTap.y)<22){
+    lastTap=null;
+    if(magnify>1)zoom(1);
+    else zoom(2.5,(x-panel.left)/panel.width-.5,(y-panel.top)/panel.height-.5);
+  }else lastTap={time:now,x,y};
+});
 models.addEventListener('pointerdown',e=>{
   if(!e.isPrimary||e.button!==0)return;
-  orbit={x:e.clientX,y:e.clientY,yaw,pitch,panX,panY};
+  orbit={x:e.clientX,y:e.clientY,yaw,pitch,panX,panY,time:performance.now()};
   models.setPointerCapture(e.pointerId);
 });
 models.addEventListener('pointermove',e=>{
   if(!orbit||!e.isPrimary)return;
+  if(!orbit.moved&&Math.hypot(e.clientX-orbit.x,e.clientY-orbit.y)<3)return;
+  orbit.moved=true;
+  lastTap=null;
   if(magnify>1) {
     const limit=(magnify-1)/2, bound=v=>Math.min(limit,Math.max(-limit,v));
     panX=bound(orbit.panX+(e.clientX-orbit.x)/teeth.clientWidth);

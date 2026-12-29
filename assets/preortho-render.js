@@ -1,11 +1,14 @@
-import {accelerated} from './preortho-gpu.js?v=4';
-import {software} from './preortho-software.js?v=4';
+import {accelerated} from './preortho-gpu.js?v=6';
+import {studioShadows} from './preortho-shadow.js?v=6';
+import {software} from './preortho-software.js?v=6';
 const {min,max,abs,cos,sin}=Math;
 export function renderer(canvas) {
   const ctx=canvas.getContext('2d');
+  const light=studioShadows();
   let fallback;
   return function draw(parts,view){
     const {width:w,height:h}=canvas;
+    parts=light(parts,view);
     if(accelerated(ctx,parts,view,w,h)){
       if(canvas.dataset.engine!=='webgl2')canvas.dataset.engine='webgl2';
       return;

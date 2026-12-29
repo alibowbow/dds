@@ -70,6 +70,31 @@ function localBounds(mesh){
   extents.set(mesh,box);
   return box;
 }
+// Build concentric lighting bands on the same slicing plane. Loop entries
+// are unordered segment pairs from the original triangles. Joining adjacent
+// entries as though they were a sorted polygon would cross the cut face.
+function sectionRings(points,faces,start,loop,cx,cy,z,bands) {
+  const n=loop.length;
+  let w=.01,h=.01;
+  for(const [x,y] of loop){w=Math.max(w,Math.abs(x-cx));h=Math.max(h,Math.abs(y-cy))}
+  points.push(cx,cy,z,0,0,1,bands[0][2]);
+  let last=start;
+  for(const [rx,ry,shade,bend] of bands){
+    const next=last===start?start+1:last+n;
+    for(const [x,y] of loop){
+      const u=(x-cx)/w,v=(y-cy)/h;
+      const L=1/Math.sqrt(1+bend*bend*(u*u+v*v));
+      points.push(cx+(x-cx)*rx,cy+(y-cy)*ry,z,bend*u*L,bend*v*L,L,
+        shade*(1+.028*v-.017*u));
+    }
+    for(let k=0;k<n;k+=2){
+      const a=last+k,b=next+k;
+      if(last===start)faces.push(start,b,b+1);
+      else faces.push(a,b,b+1,a,b+1,a+1);
+    }
+    last=next;
+  }
+}
 export function buccolingual(parts,plane) {
   const result=[];
   const {sin,cos,min,max}=Math;
@@ -103,6 +128,7 @@ export function buccolingual(parts,plane) {
     // A slice adds relatively few vertices. Keep the transformed surface
     // in a typed array and collect only the new intersections and cap.
     const original=v.length/7,pts=[],idx=[],outline=[[],[]];
+    const tone=part.mesh.tone,extras=[];
     for(let k=0;k<f.length;k+=3) {
       const A=f[k],B=f[k+1],C=f[k+2];
       const count=Number(v[A*7+2]<=plane)+Number(v[B*7+2]<=plane)+Number(v[C*7+2]<=plane);
@@ -117,6 +143,7 @@ export function buccolingual(parts,plane) {
           const start=pts.length;
           face.push(original+start/7);
           for(let j=0;j<7;j++)pts.push(v[m+j]+(v[n+j]-v[m+j])*t);
+          if(tone)extras.push(tone[prev]+(tone[cur]-tone[prev])*t);
           edge.push([pts[start],pts[start+1]]);
         }
         if(inside)face.push(cur);
@@ -132,22 +159,30 @@ export function buccolingual(parts,plane) {
       for(const [u,v] of loop){sx+=u;sy+=v}
       // Keep the tooth sections just ahead of the gingival cut face.
       const capZ=plane+(material==='enamel'?.008:material==='root'?.004:0);
-      pts.push(sx/loop.length,sy/loop.length,capZ,0,0,1,1.03);
-      for(const [u,v] of loop)pts.push(u,v,capZ,0,0,1,material==='enamel'?.99:.85);
-      for(let i=1;i<loop.length;i+=2)idx.push(center,center+i,center+i+1);
+      const cx=sx/loop.length,cy=sy/loop.length;
+      sectionRings(pts,idx,center,loop,cx,cy,capZ,material==='enamel'?
+        [[.754,.73,.86,.02],[.825,.80,1,.08],[.931,.93,1.037,.13],
+          [.981,.98,1.07,.24],[1,1,.83,.58]]:
+        [[.48,.48,1.05,.06],[.81,.81,.965,.16],[.935,.935,.84,.22],
+          [.97,.97,1.03,.35],[1,1,.785,.58]]);
       if(material==='enamel'){
-        // Trace the closed section one more time inside the enamel rim.
-        // Its inset is an illustration, not a dentin thickness measurement.
-        const cx=sx/loop.length,cy=sy/loop.length,inner=[cx,cy,capZ+.006,0,0,1,1.03],edges=[];
-        for(const [u,v] of loop)inner.push(cx+.774*(u-cx),cy+.75*(v-cy),capZ+.006,0,0,1,.92);
-        for(let j=1;j<loop.length;j+=2)edges.push(0,j,j+1);
+        // This inset shows material contrast, not measured dentin thickness.
+        const inner=[],edges=[];
+        sectionRings(inner,edges,0,loop,cx,cy,capZ+.006,[
+          [.23,.21,.936,.02],[.49,.48,1.058,.09],[.66,.64,1,.13],
+          [.742,.71,.915,.21],[.774,.75,.78,.29]]);
         result.push({material:'dentin',mesh:{points:new Float32Array(inner),faces:new Uint16Array(edges)}});
       }
     }
     const points=new Float32Array(v.length+pts.length);
     points.set(v);
     points.set(pts,v.length);
-    result.push({material,mesh:{points,faces:new Uint16Array(idx)}});
+    const mesh={points,faces:new Uint16Array(idx)};
+    if(tone){
+      mesh.tone=new Float32Array(points.length/7).fill(.46);
+      mesh.tone.set(tone);mesh.tone.set(extras,original);
+    }
+    result.push({material,mesh});
   }
   return result;
 }

@@ -1,8 +1,8 @@
-import {palate} from './preortho-palate.js?v=4';
-import {crown} from './preortho-crowns.js?v=4';
-import {patch,buccolingual} from './preortho-mesh.js?v=4';
-import {applianceParts,rimHalf,planeZ} from './preortho-appliance.js?v=4';
-import {deepPose,deepNeck,moveMandible,seatOffset,seatPitch} from './preortho-deep.js?v=5';
+import {palate} from './preortho-palate.js?v=6';
+import {crown} from './preortho-crowns.js?v=6';
+import {patch,buccolingual} from './preortho-mesh.js?v=6';
+import {applianceParts,rimHalf,planeZ} from './preortho-appliance.js?v=6';
+import {deepPose,deepNeck,moveMandible,seatOffset,seatPitch} from './preortho-deep.js?v=6';
 // Educational poses in model units. No elapsed treatment time or patient measurements.
 const {sin, cos, sqrt, PI, abs, min, max, exp, pow} = Math;
 const clamp = x => min(1, max(0, x));
@@ -133,37 +133,45 @@ function gum(arch,poses,p,cut) {
 }
 function makeGum(arch,poses,p,cut) {
   const {s,width,length,teeth}=arch;
-  const end=teeth.at(-1).end+.12, height=14.5+(p.id==='deep'?0:p.space*.41);
+  const height=14.5+(p.id==='deep'?0:p.space*.41);
+  // Put an entire meridian on every interdental peak. A uniform angular
+  // grid used to miss some peaks and left asymmetric, pointed gaps.
+  const half=156,cols=44;
+  const spacing=[0,26,48,70,94,120,150,156];
   let column;
-  return patch(cut?104:208,36,true,(u,v)=>{
-    if (!u) {
-      const a=(cut?v-1:v*2-1)*end, t=abs(a), row=poses[a<0?0:1];
+  return patch(cut?half:half*2,cols,true,(u,v)=>{
+    if(!u){
+      const step=(cut?v-1:v*2-1)*half, k=abs(step), side=step<0?-1:1;
       let i=0;
-      while (i<5 && t>teeth[i].end) i++;
-      const {center,start,end:last}=teeth[i], f=clamp((t-start)/(last-start));
-      const j=f<.5?max(0,i-1):min(5,i+1);
-      const blend=abs(.5-f);
-      const papilla=pow(abs(2*f-1),1.82);
-      const prominence=bell(4*(f-.48));
-      const depth=mix(teeth[i].d,teeth[j].d,blend)*.48;
-      // Keep the gingival arch in place as the lateral incisor emerges.
-      const neck=mix(s*row[i].y-(i===1&&s>0?p.emerging||0:0),
-        s*row[j].y-(j===1&&s>0?p.emerging||0:0),blend)-1.05-1.96*papilla+.13*prominence;
-      const taper=sqrt(max(.0001,1-pow(max(0,(t-end+.155)/.155),2)));
-      const skew=s===1?p.crowd*(1.26*bell((a-teeth[0].center)*6.6)-2.9*bell((t-teeth[1].center)*6.6)):0;
-      column={ca:cos(a),sa:sin(a),depth,neck,papilla,prominence,taper,skew};
+      while(i<5&&spacing[i+1]<k)i++;
+      const {start,end}=teeth[i], f=clamp((k-spacing[i])/(spacing[i+1]-spacing[i]));
+      const a=side*(mix(start,end,f)+.12*max(0,k-150)/6);
+      const row=poses[side<0?0:1], j=f<.5?max(0,i-1):min(5,i+1);
+      const r=abs(2*f-1), blend=r*r*(2-r)*.5;
+      const papilla=pow(r,1.98)*(1+.31*r*r-.31*pow(r,9));
+      const prominence=bell(3.55*(f-.49-.037*side));
+      const depth=mix(teeth[i].d,teeth[j].d,blend)*.464;
+      const neckAt=j=>s*row[j].y-(j===1&&s>0?p.emerging||0:0);
+      const neck=mix(neckAt(i),neckAt(j),blend)-.97-
+        (i<3?2.52:1.96)*papilla+.15*prominence+.077*sin(4.7*a+.3);
+      const taper=sqrt(max(.0001,1-pow(max(0,(k-148)/8),2)));
+      const skew=s===1?p.crowd*(1.26*bell((a-teeth[0].center)*6.6)-2.9*bell((abs(a)-teeth[1].center)*6.6)):0;
+      column={ca:cos(a),sa:sin(a),depth,neck,papilla,prominence,taper,skew,a,r};
     }
-    const {ca,sa,depth,neck,papilla,prominence,taper,skew}=column;
-    const c=cos(u*2*PI), q=sin(u*2*PI), h=.5+.5*signed(q,.58);
-    const cuff=bell((h-.102)*15), sulcus=bell((h-.215)*18);
-    const root=prominence*bell(3.4*(h-.46));
-    const radius=depth+.54+.26*cuff-.082*sulcus+.385*root-.37*papilla*(1-.85*ease(h,.37,.79))-
-      .29*ease(h,.64,.98)+.24*bell(11*(h-.81));
-    const d=signed(c,.56)*radius*taper+skew*(1-h);
-    const y=mix((height+neck)*.5,mix(neck,height,h),taper);
-    return [(width+d)*sa,s*y,(length+d)*ca+(s<0?p.protrusion:0),
-      .99-.061*papilla*(1-h)-.118*bell(13*h)+.052*cuff-.026*sulcus+.022*root-
-      .07*bell(4.5*(h-.74))+.013*sin(137*v+4*q)*cos(46*u)+.008*sin(456*v-6*q)];
+    const {ca,sa,depth,neck,papilla,prominence,taper,skew,a,r}=column;
+    const c=cos(u*2*PI), q=sin(u*2*PI), h=.5+.5*signed(q,.68);
+    const cuff=bell((h-.082)*16), groove=bell((h-.185)*19);
+    const root=prominence*bell(3.9*(h-.46));
+    const fold=bell(5.35*(h-.768)),margin=1-ease(h,.12,.56);
+    const ridge=.48*root-.26*bell((r-.87)*3.6)*sin(h*PI);
+    const ripple=.048*sin(a*29+5*h)+.039*cos(15*a-7*h)+.018*sin(56*a+7*h);
+    const radius=depth+.57+.19*cuff-.073*groove+ridge-
+      .53*papilla*margin-.32*ease(h,.61,1)+fold*(.11+ripple)+ripple*.58;
+    const d=signed(c,.65)*radius*taper+skew*(1-h);
+    const y=mix((height+neck)*.5,mix(neck,height-.13*prominence,h),taper);
+    const tone=1-.087*papilla*margin-.112*bell(18*h)+.045*cuff-.026*groove+
+      .056*root-.072*fold-.049*ease(h,.77,1)+.016*sin(15*a+3*q)*cos(4*q)+.01*sin(38*a-7*q);
+    return [(width+d)*sa,s*y,(length+d)*ca+(s<0?p.protrusion:0),tone];
   });
 }
 
@@ -237,11 +245,13 @@ function lips(s,p) {
       (section?1.045:.99)-.12*bell(17*(v-.37))-.12*(1-f)*bell(v*5)-.11*v];
   }
   return [patch(44,26,false,(u,v)=>sample(u,v,false)),
-    patch(46,24,false,(u,v)=>{
+    patch(68,48,false,(u,v)=>{
       const r=sample(u,v,true);
       // Subtle vermilion boundary on the median cut face.
-      r[3]=.965+.061*bell((v-.26)*5)-.11*bell(18*(u-.06))
-        -.092*bell(18*(u-.94))+.033*cos(11*u+4*sin(7*v))+.012*sin(49*v+9*u);
+      const edge=min(u,1-u,v);
+      r[3]=.979+.086*bell((v-.29)*5)-.115*bell(36*(edge-.064))
+        -.206*bell(37*edge)+.054*bell(83*(edge-.028))-.103*bell(8*(1-v))
+        +.032*cos(13*u+4*sin(7*v))+.021*sin(53*v+9*u+3*sin(12*u));
       return r;
     })];
 }
@@ -275,26 +285,33 @@ function tongueMesh(p,cut) {
   const mesh=patch(52,cut?28:56,!cut,surface);
   if(!cut)return [mesh];
   // This median section follows the dorsum and the tongue supports.
-  const median=patch(64,40,false,(u,v)=>{
+  const median=patch(104,72,false,(u,v)=>{
     const top=surface(0,v),bottom=surface(1,v);
-    const band=bell((u-.055)*30)+bell((u-.95)*30);
-    const grain=.014*sin(49*u+8*sin(5*v))+.012*cos(44*v+9*u);
+    const edge=min(u,1-u,v), band=bell((edge-.048)*54);
+    const fibre=sin(78*u+8*sin(5*v)+2*cos(22*u-9*v))+.6*cos(59*v+12*u+4*sin(8*v));
+    const core=.098*bell(3.8*(u-.43))*bell(2*(v-.56));
     return [0,mix(top[1],bottom[1],u),top[2],
-      .96+.061*bell((u-.26)*5)-.12*band-.1*bell(4*v)+grain];
+      .933+core-.12*band-.165*bell(12*edge)+.055*bell(130*(edge-.021))+
+      .018*fibre+.029*sin(26*u+3*sin(7*v))-.12*bell(6*(1-v))];
   });
   return [mesh,median];
 }
 
 // An even cross-section finishes the open end at the central incisors.
-function cap(mesh,ring) {
-  const surface=patch(1,ring,true,(u,v)=>{
-    const i=(mesh.points.length-7*ring)+7*Math.round(u*ring);
-    const start=mesh.points.length-7*ring;
-    const opposite=start+((Math.round(u*ring)+ring/2)%ring)*7;
-    return [0,mix(mesh.points[i+1],mesh.points[opposite+1],.5*v),
-      mix(mesh.points[i+2],mesh.points[opposite+2],.5*v),1.06];
+function cap(mesh) {
+  const ring=mesh.cols;
+  const start=mesh.points.length-7*ring;
+  let y=0,z=0;
+  for(let j=start;j<mesh.points.length;j+=7){
+    y+=mesh.points[j+1]/ring;z+=mesh.points[j+2]/ring;
+  }
+  const surface=patch(12,ring,true,(u,v)=>{
+    const i=start+7*Math.round(u*ring),t=v*v;
+    const line=.165*bell(37*(t-.064));
+    return [0,mix(mesh.points[i+1],y,t),mix(mesh.points[i+2],z,t),
+      1.032-line-.165*bell(33*t)+.049*bell(64*(t-.023))-.078*(1-t)**3+.024*cos(12*u+t*4)];
   });
-  for(let i=3;i<surface.points.length;i+=7)surface.points[i]=1;
+  for(let i=3;i<surface.points.length;i+=7)surface.points.set([1,0,0],i);
   return surface;
 }
 export function buildScene(p, archOnly=false, cut=false, roots=false, posterior=false, lowerOnly=false) {
@@ -311,7 +328,7 @@ export function buildScene(p, archOnly=false, cut=false, roots=false, posterior=
     if(!roots) {
       const mesh=gum(arch,cut?[poses[0],poses[0]]:poses,p,cut);
       parts.push({mesh,material:'gingiva'});
-      if(cut)parts.push({mesh:cap(mesh,36),material:'lipCut'});
+      if(cut)parts.push({mesh:cap(mesh),material:'lipCut'});
     }
     if(!lowerOnly&&p.id==='deep'&&arch.s<0&&p.jaw){
       for(let j=first;j<parts.length;j++)parts[j]=moveMandible(parts[j],p);

@@ -1,4 +1,4 @@
-import {patch} from './preortho-mesh.js?v=4';
+import {patch} from './preortho-mesh.js?v=6';
 
 // Coordinates are a teaching reconstruction from the M-size plan and frontal
 // plates (Team PreOrtho, pp. 3–6), not a mould, scan or fitting prescription.
@@ -188,11 +188,11 @@ export function bead(axis,t,level,newer) {
 
 // Triangulate the end of a concave wall in local section coordinates. A fan
 // from the centre would fill the tongue hollow and the two dental grooves.
-function closeEnd(points,axis,side) {
+function closeEnd(points,axis,side,section) {
   const {nx,nz}=axis;
-  const vertices=new Float32Array(points.length*7);
+  const n=points.length;
+  const vertices=new Float32Array(n*14);
   const poly=points.map(([x,y,z],i)=>{
-    vertices.set([x*side,y,z,side*nz,0,-nx,1],i*7);
     return [x*nx+z*nz,y];
   });
   const tri=(i,j,k)=>{
@@ -200,7 +200,24 @@ function closeEnd(points,axis,side) {
     return (a[0]-x)*(b[1]-y)-(a[1]-y)*(b[0]-x);
   };
   const order=poly.map((p,i)=>i),faces=[];
-  if(order.reduce((area,j)=>area+tri(0,j,(j+1)%order.length),0)<0)order.reverse();
+  const winding=order.reduce((area,j)=>area+tri(0,j,(j+1)%n),0)<0?-1:1;
+  if(winding<0)order.reverse();
+  // The silhouette stays on the original profile. A narrow inset along
+  // the contour catches light on the cut rim even in an axial view.
+  for(let j=0;j<n;j++){
+    const a=poly[(j+n-1)%n],b=poly[(j+1)%n],q=poly[j];
+    const [x,y,z]=points[j],dx=b[0]-a[0],dy=b[1]-a[1];
+    const inv=winding/(Math.hypot(dx,dy)||1),u=dy*inv,v=-dx*inv;
+    const width=Math.min(section?.20:.116,.52*Math.hypot(q[0]-a[0],q[1]-a[1]),
+      .52*Math.hypot(q[0]-b[0],q[1]-b[1]));
+    const edge=section?-.64:.48;
+    const gain=section?.936+.065*Math.cos(y*.38)+.055*v-.024*u:.98;
+    vertices.set([side*(x-width*nx*u),y-width*v,z-width*nz*u,side*nz,0,-nx,gain],7*j);
+    vertices.set([x*side,y,z,side*(nz+edge*nx*u),edge*v,-nx+edge*nz*u,
+      section?.76+.14*v-.09*u:.92],7*(n+j));
+    const k=(j+1)%n;
+    faces.push(j,k,j+n,j+n,k,k+n);
+  }
   while(order.length>2) {
     let found=false;
     for(let m=0;m<order.length;m++) {
@@ -230,7 +247,7 @@ function mould(p,cut,posterior) {
   function strip(part,from,to,get) {
     const start=posterior?8:from;
     if(to<=start)return;
-    const count=Math.ceil((to-start)*6);
+    const count=Math.ceil((to-start)*8);
     const continuous=start===0&&!cut;
     for(const sign of (continuous||cut?[-1]:[-1,1])) {
       const n=continuous?count*2:count;
@@ -249,8 +266,9 @@ function mould(p,cut,posterior) {
       layers.push({mesh,part});
       for(const i of [0,n]){
         const {side,points,axis}=rings[i];
-        const face=closeEnd(points,axis,side);
-        layers.push({mesh:face,part,section:i===n&&(posterior||cut&&from===0)});
+        const section=i===n&&(posterior||cut&&from===0);
+        const face=closeEnd(points,axis,side,section);
+        layers.push({mesh:face,part,section});
       }
     }
   }
@@ -279,7 +297,7 @@ export function applianceParts(p,{cut=false,posterior=false,solo=false,focus=''}
     const show=active===part;
     const tint=section?'slice':part==='bead'?'bead':solo?
       (focus&&show?'accent':'cobalt'):(show?'active':'resin');
-    const alpha=section?.86:part==='bead'?.84:part==='shield'?.25:part==='rim'?.53:.43;
-    return {...layer,material:tint,alpha:solo?1:p.appliance*(alpha+(show?.12*p.guide:0))};
+    const alpha=section?.91:part==='bead'?.83:part==='shield'?.204:part==='rim'?.47:.374;
+    return {...layer,material:tint,alpha:solo?1:p.appliance*(alpha+(show?.087*p.guide:0))};
   });
 }

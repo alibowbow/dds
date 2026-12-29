@@ -1,8 +1,8 @@
-import {lowerOutline,tonguePoint} from './preortho-model.js?v=5';
-import {deepLandmarks,deepPose,mandibular} from './preortho-deep.js?v=5';
-import {contactMap,bearing,edge,reaction,incisorFace} from './preortho-load.js?v=5';
-import {originPose} from './preortho-origin.js?v=5';
-import {planeZ} from './preortho-appliance.js?v=4';
+import {lowerOutline,tonguePoint} from './preortho-model.js?v=6';
+import {deepLandmarks,deepPose,mandibular} from './preortho-deep.js?v=6';
+import {contactMap,bearing,edge,reaction,incisorFace} from './preortho-load.js?v=6';
+import {originPose} from './preortho-origin.js?v=6';
+import {planeZ} from './preortho-appliance.js?v=6';
 // World-space teaching annotations. Vector lengths are sized for legibility.
 // A barred end is a stop at the shield. Dashed arrows show a change of
 // posture or position, never an applied force.

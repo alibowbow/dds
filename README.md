@@ -26,7 +26,9 @@
 
 ## 프리올소 시뮬레이션
 
-- Node.js 24에서 `node --test tests/preortho.mjs`로 시작·종료 자세, 접촉 방향, 장치 제거와 과개교합의 이동 경로를 검사할 수 있습니다.
+- 모형에서 확인할 부위를 두 번 누르면 250%로 확대됩니다. 전후 비교에서도 두 모형의 중심과 배율이 함께 바뀝니다. 드래그로 이동하고 + 버튼으로 최대 400%까지 확대할 수 있습니다. 다시 두 번 누르거나 배율을 누르면 원래 크기로 돌아갑니다.
+- 반원 아이콘으로 모형 배경을 바꿀 수 있습니다. WebGL 2와 소프트웨어 렌더러에서 같은 코드로 만든 재질, 표면 무늬와 그림자를 사용합니다. 장치 진하기와 단면의 색은 관찰을 위한 표현입니다. 절단면의 색 띠는 실제 법랑질이나 상아질의 두께를 나타내지 않습니다.
+- Node.js 24에서 `node --test tests/preortho.mjs`로 시작·종료 자세, 접촉 방향, 장치 제거, 과개교합의 이동 경로, 단면과 렌더링을 검사할 수 있습니다.
 - `부정교합 원인`은 [아랫입술 끼임](preortho.html#cause-overjet), [전치 맹출과 폐구](preortho.html#cause-deep), [측절치 맹출 공간](preortho.html#cause-crowd), [구치 접촉과 혀 위치](preortho.html#cause-open), [전치 간섭과 전방 활주](preortho.html#cause-cross)를 보여 줍니다. 각 마지막 장면에서 해당 교정 과정의 시작 교합으로 이어집니다.
 - `교정 과정`의 [압력 차단](preortho.html#overjet-shield)·[접촉 반력](preortho.html#deep-load)·[혀와 입술](preortho.html#open-tongue)·[치아 변화](preortho.html#crowd-result) 버튼으로 단계와 시점을 함께 바꿉니다. `접촉 반력`을 누르면 주요 성분과 [모형 단면의 법선 방향](preortho.html#cross-new-normal)을 전환할 수 있습니다. 후자는 접촉부 마찰을 무시하는 예시입니다. 대표 치관 표면과 장치 단면의 근접 여부 및 물림 단계로 반력 표시를 결정합니다. 파란 가로 눈금은 협측 여유, 주황 세로 눈금은 장치와 하악 구치 사이의 간격입니다. 접촉 허용 오차는 화면의 모형 좌표계에서만 의미가 있습니다. 재료 변형, 생체 조직 반응이나 환자의 치료 결과를 계산하지 않습니다.
 - `장치 구조`에서 [Type I](preortho.html#type1)의 닫힌 전치 교합판, [Type II](preortho.html#type2)의 관통창과 두꺼운 구치부 림, [Type III 기존형](preortho.html#type3)과 [일본 신형](preortho.html#type3-new)의 상순 범퍼·비드를 비교합니다. 국내 공식 M 사이즈 사진과 2026년 일본 변경 안내를 바탕으로 한 교육용 근사 형상입니다.

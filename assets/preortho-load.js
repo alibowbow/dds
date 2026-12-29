@@ -1,6 +1,6 @@
-import {toothSurface,seatZ} from './preortho-model.js?v=5';
-import {profile,bead,planeZ} from './preortho-appliance.js?v=4';
-import {seatOffset,seatPitch} from './preortho-deep.js?v=5';
+import {toothSurface,seatZ} from './preortho-model.js?v=6';
+import {profile,bead,planeZ} from './preortho-appliance.js?v=6';
+import {seatOffset,seatPitch} from './preortho-deep.js?v=6';
 
 // Lengths here are internal model coordinates. A small envelope accounts
 // for discretisation of the two surfaces. It is not a clinical threshold.

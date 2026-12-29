@@ -1,4 +1,4 @@
-import {patch} from './preortho-mesh.js?v=4';
+import {patch} from './preortho-mesh.js?v=6';
 
 // Tooth frame: +X distal, +Y toward the opposing arch, +Z labial/buccal.
 // Colour and fine relief are separate from the original occlusal targets.
@@ -11,8 +11,8 @@ function anterior(w,d,h,i,s){
   const canine=i===2, upper=s>0, lateral=i===1;
   // Round the distal angle more than the mesial angle. The incisal edge is
   // a narrow closed ribbon with shallow lobes, not a flat circular cap.
-  return patch(31,44,true,(u,t)=>{
-    const v=min(1,t*31/28),cap=max(0,(t*31-28)/3);
+  return patch(46,72,true,(u,t)=>{
+    const v=min(1,t*46/42),cap=max(0,(t*46-42)/4);
     const a=2*PI*u,x=signed(sin(a),canine?.86:upper?.66:.71),z=signed(cos(a),.78);
     const end=smooth(.79,1,v),bulge=smooth(0,canine?.49:.56,v);
     const ax=abs(x), sx=x>0?1:0;
@@ -32,7 +32,8 @@ function anterior(w,d,h,i,s){
     const Y=h*(v-edge+.01*cap)+.76*x*x*pow(1-v,4);
     const X=w*(.5*x*span+(canine?-.046*v*v:.009*x*x*v));
     const Z=d*(.5*z*depth*(1-cap)+contour);
-    const ao=1-.074*(1-bulge)-.071*pow(ax,6)-.023*end;
+    const ao=1-.069*(1-bulge)-.069*pow(ax,6)-.005*end+
+      .009*ridge-.008*lobes+.006*sin(11*x+v*1.82)*sin(v*PI);
     return [X,Y,Z,ao];
   });
 }
@@ -53,8 +54,8 @@ const patterns=[
 function posterior(w,d,h,i,s) {
   const upper=s===1,first=i===3;
   const peaks=patterns[(upper?0:3)+i-3];
-  const rows=44,wall=17;
-  return patch(rows,60,true,(u,v)=>{
+  const rows=60,wall=23;
+  return patch(rows,96,true,(u,v)=>{
     const a=2*PI*u, t=min(1,v*rows/wall);
     const r=v*rows<wall?.786+.214*sin(PI*t*.998)+.033*t:.82*(1-v)*rows/(rows-wall);
     const x=r*signed(sin(a),upper?.72:.74),z=r*signed(cos(a),.734);
@@ -98,10 +99,18 @@ export function crown(w,d,h,i,s) {
   const mesh=i<3?anterior(w,d,h,i,s):posterior(w,d,h,i,s);
   // Close the cervical end. Otherwise the buccolingual saw plane would
   // leave an open polyline, with an apparent triangular hole in the crown.
-  const n=i<3?44:60;
+  const n=mesh.cols;
   const faces=new Uint16Array(mesh.faces.length+3*(n-2));
   faces.set(mesh.faces);
   for(let j=1,k=mesh.faces.length;j<n-1;j++,k+=3)faces.set([0,j+1,j],k);
   mesh.faces=faces;
+  // Store the intrinsic crown coordinate, since the deep bite hinge bakes
+  // lower teeth into the jaw frame. Pigment must follow the enamel.
+  const q=mesh.points, tone=mesh.tone=new Float32Array(q.length/7);
+  for(let j=0;j<q.length;j+=7){
+    const x=q[j]/w, f=q[j+1]/h, z=q[j+2]/d;
+    const flutes=i<3?.036*cos(19*x+1.7*f)*smooth(.55,.99,f):0;
+    tone[j/7]=max(0,min(1,f+flutes-.017*sin(22*z+1.3*x)));
+  }
   return mesh;
 }

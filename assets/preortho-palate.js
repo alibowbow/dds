@@ -1,4 +1,4 @@
-import {patch} from './preortho-mesh.js?v=4';
+import {patch} from './preortho-mesh.js?v=6';
 
 // Upper cast. The palate is continuous with the gingiva and remains in the
 // maxillary frame. Its surface relief is illustrative, not a scanned palate.

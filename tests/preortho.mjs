@@ -1,11 +1,15 @@
 // Run with node --test tests/preortho.mjs (Node 24+, no dependencies).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {originPose,origins} from '../assets/preortho-origin.js?v=5';
-import {pose,tonguePoint,toothSurface} from '../assets/preortho-model.js?v=5';
-import {contactMap,bearing,edge,near,reaction} from '../assets/preortho-load.js?v=5';
-import {deepPaths,deepLandmarks} from '../assets/preortho-deep.js?v=5';
-import {section,deviceSection} from '../assets/preortho-section.js?v=5';
+import {originPose,origins} from '../assets/preortho-origin.js?v=6';
+import {studioShadows} from '../assets/preortho-shadow.js?v=6';
+import {camera,detailCamera,renderer} from '../assets/preortho-render.js?v=6';
+import {applianceParts} from '../assets/preortho-appliance.js?v=6';
+import {previewFaces} from '../assets/preortho-mesh.js?v=6';
+import {pose,tonguePoint,toothSurface,buildScene} from '../assets/preortho-model.js?v=6';
+import {contactMap,bearing,edge,near,reaction} from '../assets/preortho-load.js?v=6';
+import {deepPaths,deepLandmarks} from '../assets/preortho-deep.js?v=6';
+import {section,deviceSection} from '../assets/preortho-section.js?v=6';
 
 const close=(a,b)=>assert(Math.abs(a-b)<1e-7, a+' vs '+b);
 for(const [id,rev] of [...Object.keys(origins).map(id=>[id,false]),['cross',true]]){
@@ -85,4 +89,93 @@ test('deep bite · four post-removal scenarios use independent movements',()=>{
       assert(end.growth>0&&end.inclination>0);
     }
   }
+});
+
+test('render meshes · all views have finite surfaces and valid full and preview indices',()=>{
+  const checked=new WeakSet();
+  function check({mesh,material}){
+    if(checked.has(mesh))return;
+    checked.add(mesh);
+    const count=mesh.points.length/7;
+    assert(Number.isInteger(count)&&count>0&&count<=65536);
+    assert(mesh.points.every(Number.isFinite),material);
+    if(material==='enamel'){
+      assert.equal(mesh.tone.length,count);
+      assert(mesh.tone.every(t=>t>=0&&t<=1));
+    }
+    for(const faces of [mesh.faces,previewFaces(mesh)]){
+      assert.equal(faces.length%3,0);
+      assert(faces.every(i=>i<count),material);
+    }
+  }
+  for(const id of Object.keys(origins).concat('cross-new')){
+    const p=pose(id.replace('-new',''),2,id==='cross-new');
+    for(const [cut,roots,posterior] of [[false,false,false],[true,false,false],
+      [false,false,true],[false,true,true],[true,true,false]]){
+      buildScene(p,false,cut,roots,posterior).forEach(check);
+    }
+    applianceParts(p,{solo:true}).forEach(check);
+  }
+});
+test('lighting · shadows follow rotation, preserve contact vertices and reuse a zoomed pose',()=>{
+  const parts=buildScene(pose('deep',2));
+  const view=camera(510,330,.78,.17,false,false,false,true);
+  const illuminate=studioShadows();
+  const saved=parts[0].mesh.points.slice();
+  const cast=illuminate(parts,view);
+  assert.equal(cast,illuminate(parts,{...view,zoom:view.zoom*3}));
+  assert.equal(illuminate(parts,{...view,fast:true}),parts);
+  assert.notEqual(cast,illuminate(parts,{...view,az:1.23}));
+  assert.deepEqual(saved,parts[0].mesh.points);
+  let changed=0;
+  for(const [i,part] of parts.entries()){
+    const a=part.mesh.points,b=cast[i].mesh.points;
+    assert.equal(cast[i].mesh.faces,part.mesh.faces);
+    assert.equal(cast[i].mesh.tone,part.mesh.tone);
+    for(let j=0;j<a.length;j++)if(a[j]!==b[j]){
+      assert.equal(j%7,6);
+      assert(b[j]>0&&b[j]<a[j]);
+      changed++;
+    }
+  }
+  assert(changed>1000);
+});
+
+// A small in-memory canvas runs the actual fallback path with no packages.
+function drawFrame(parts,view,w,h){
+  let result;
+  const ctx={createImageData:(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)}),
+    putImageData:image=>{result=image.data}};
+  renderer({width:w,height:h,getContext:()=>ctx})(parts,view);
+  return result;
+}
+test('software raster · Type II has an open anterior window and two separate posterior pads',()=>{
+  const w=354,h=304;
+  const samples=[];
+  for(const id of ['overjet','open']){
+    const parts=applianceParts(pose(id,2),{solo:true});
+    const view=detailCamera(w,h,0,Math.PI/2,parts);
+    const image=drawFrame(parts,view,w,h);
+    const sample=(x,z)=>image[4*(Math.floor(view.cy+(z-12)*view.zoom)*w+Math.floor(view.cx+x*view.zoom))+3];
+    for(const x of [-23,23])assert.equal(sample(x,5),255);
+    // The curved slot runs closer to the lip at the midline. Check both
+    // the sagittal section and the off-centre target of the top-view label.
+    samples.push([sample(0,28.3),sample(-6,27.45),sample(6,27.45)]);
+    assert.equal(sample(0,25.6),255);
+    assert.equal(sample(0,31.6),255);
+  }
+  assert.deepEqual(samples,[[255,255,255],[0,0,0]]);
+});
+test('software raster · incisors, gingiva and translucent shield remain distinct',()=>{
+  const w=432,h=280,parts=buildScene(pose('overjet',2));
+  const view=camera(w,h,.7,.09,false);
+  const image=drawFrame(parts,view,w,h);
+  let soft=0,light=0,glass=0;
+  for(let i=0;i<image.length;i+=4){
+    const r=image[i],g=image[i+1],b=image[i+2],alpha=image[i+3];
+    if(alpha===255&&r>g+42&&r>b+24)soft++;
+    if(alpha===255&&r>173&&g>170&&b>165)light++;
+    if(alpha>20&&alpha<235&&b>r+50)glass++;
+  }
+  assert(soft>900&&light>900&&glass>40,JSON.stringify({soft,light,glass}));
 });
